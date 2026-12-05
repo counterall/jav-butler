@@ -101,15 +101,25 @@ export function VideoControls({ video, children, resolution, subtitles }: { vide
     observer.observe(surface)
     return () => observer.disconnect()
   }, [])
+  const hideControls = () => {
+    const focused = document.activeElement
+    if (focused instanceof HTMLElement && stage.current?.contains(focused) && focused.closest('.video-controls, .video-exit') && !focused.matches(':focus-visible')) {
+      stage.current.focus({ preventScroll: true })
+    }
+    setShow(false)
+  }
   const hide = () => {
     window.clearTimeout(timer.current)
     stage.current?.querySelectorAll('details[open]').forEach(item => item.removeAttribute('open'))
-    setShow(false)
+    hideControls()
+  }
+  const scheduleHide = () => {
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => { if (!settingsOpen()) hideControls() }, 3500)
   }
   const reveal = () => {
     setShow(true)
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => { if (!stage.current?.querySelector('details[open]')) setShow(false) }, 3500)
+    scheduleHide()
   }
   const feedback = (text: string) => {
     setHint(text)
@@ -120,7 +130,8 @@ export function VideoControls({ video, children, resolution, subtitles }: { vide
     const element = video.current!
     element.controls = false
     const container = stage.current!
-    container.addEventListener('toggle', reveal, true)
+    const onMenuToggle = () => { if (settingsOpen()) reveal(); else scheduleHide() }
+    container.addEventListener('toggle', onMenuToggle, true)
     const nativeStart = () => {
       speedHold.finish()
       touch.current = null
@@ -138,15 +149,26 @@ export function VideoControls({ video, children, resolution, subtitles }: { vide
     }
     const pauseHidden = () => { if (document.hidden) { activity.autoplay.current = false; element.pause() } }
     const pause = () => element.pause()
-    const onSeeking = () => setBuffering(true)
-    const onSeeked = () => { restoring.current = null; seeking.current = null; setTarget(null); setBuffering(false); update() }
+    let bufferingTimer: number | undefined
+    const clearBuffering = () => {
+      window.clearTimeout(bufferingTimer)
+      bufferingTimer = undefined
+      setBuffering(false)
+    }
+    const onWaiting = () => {
+      if (bufferingTimer === undefined) bufferingTimer = window.setTimeout(() => setBuffering(true), 250)
+    }
+    const onSeeked = () => {
+      restoring.current = null; seeking.current = null; setTarget(null)
+      if (element.paused || element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) clearBuffering()
+      update()
+    }
     const onReady = () => {
       if (!element.seeking) {
-        setBuffering(false)
+        clearBuffering()
         if (restoring.current?.position === 0) { restoring.current = null; update() }
       }
     }
-    const onError = () => setBuffering(false)
     const onFullscreenChange = () => {
       if (document.fullscreenElement === stage.current && stage.current) lockLandscape(stage.current)
       else { fullscreenRequested.current = false; unlockOrientation() }
@@ -154,12 +176,12 @@ export function VideoControls({ video, children, resolution, subtitles }: { vide
     }
     const events = ['timeupdate', 'durationchange', 'play', 'pause', 'ratechange', 'loadedmetadata']
     events.forEach(event => element.addEventListener(event, update))
-    element.addEventListener('seeking', onSeeking)
-    element.addEventListener('waiting', onSeeking)
+    element.addEventListener('waiting', onWaiting)
     element.addEventListener('seeked', onSeeked)
     element.addEventListener('canplay', onReady)
     element.addEventListener('playing', onReady)
-    element.addEventListener('error', onError)
+    const bufferingEndEvents = ['error', 'pause', 'ended', 'emptied']
+    bufferingEndEvents.forEach(event => element.addEventListener(event, clearBuffering))
     element.addEventListener('play', reveal)
     document.addEventListener('fullscreenchange', onFullscreenChange)
     document.addEventListener('visibilitychange', pauseHidden)
@@ -167,16 +189,16 @@ export function VideoControls({ video, children, resolution, subtitles }: { vide
     update()
     reveal()
     return () => {
-      container.removeEventListener('toggle', reveal, true)
+      container.removeEventListener('toggle', onMenuToggle, true)
       element.removeEventListener('webkitbeginfullscreen', nativeStart)
       element.removeEventListener('webkitendfullscreen', nativeEnd)
       events.forEach(event => element.removeEventListener(event, update))
-      element.removeEventListener('seeking', onSeeking)
-      element.removeEventListener('waiting', onSeeking)
+      element.removeEventListener('waiting', onWaiting)
       element.removeEventListener('seeked', onSeeked)
       element.removeEventListener('canplay', onReady)
       element.removeEventListener('playing', onReady)
-      element.removeEventListener('error', onError)
+      bufferingEndEvents.forEach(event => element.removeEventListener(event, clearBuffering))
+      window.clearTimeout(bufferingTimer)
       element.removeEventListener('play', reveal)
       document.removeEventListener('fullscreenchange', onFullscreenChange)
       fullscreenRequested.current = false
@@ -193,20 +215,19 @@ export function VideoControls({ video, children, resolution, subtitles }: { vide
     else element.pause()
     reveal()
   }
-  const seekTo = (position: number, revealControls = true) => {
+  const seekTo = (position: number) => {
     if (settingsOpen()) return
     const element = video.current!
     if (!Number.isFinite(element.duration)) return
     const next = Math.max(0, Math.min(element.duration, position))
-    if (next === element.currentTime) { if (revealControls) reveal(); return }
-    seeking.current = next; setTarget(next); setBuffering(true)
+    if (next === element.currentTime) return
+    seeking.current = next
+    setTarget(next)
     element.currentTime = next
-    if (revealControls) reveal()
   }
-  const seek = (offset: number, revealControls = true) => {
+  const seek = (offset: number) => {
     const element = video.current!
-    if (Number.isFinite(element.duration)) seekTo((seeking.current ?? element.currentTime) + offset, revealControls)
-    feedback(`${offset < 0 ? '−' : '+'}${playbackTime(Math.abs(offset))}`)
+    seekTo((seeking.current ?? element.currentTime) + offset)
   }
   const fullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
@@ -235,7 +256,7 @@ export function VideoControls({ video, children, resolution, subtitles }: { vide
       speedHold.start(`pointer:${event.pointerId}`)
       return
     }
-    if (!event.isPrimary) { touch.current = null; tap.current = null; return }
+    if (!event.isPrimary) { cancelGesture(); return }
     // Use the visible screen edges, before mapping a rotated fullscreen surface.
     // Ignore the entire contact, even after it moves into the player interior.
     const viewport = window.visualViewport
@@ -252,6 +273,8 @@ export function VideoControls({ video, children, resolution, subtitles }: { vide
     const ratio = rotated() ? (event.clientY - bounds.top) / bounds.height : (event.clientX - bounds.left) / bounds.width
     const zone = ratio < 0.15 ? -1 : ratio > 0.85 ? 1 : 0
     const level = zone < 0 ? 'brightness' : zone > 0 ? 'volume' : null
+    window.clearTimeout(clickTimer.current)
+    if (tap.current && (tap.current.zone !== zone || performance.now() - tap.current.time >= 320)) tap.current = null
     event.preventDefault()
     speedHold.start(`pointer:${event.pointerId}`)
     touch.current = { id: event.pointerId, x: event.clientX, y: event.clientY, zone, position: seeking.current ?? video.current!.currentTime, destination: null, axis: null, level, initialLevel: level === 'brightness' ? brightness : (video.current!.muted ? 0 : video.current!.volume) }
@@ -263,7 +286,6 @@ export function VideoControls({ video, children, resolution, subtitles }: { vide
     if (event.pointerType === 'mouse') {
       const start = mouseStart.current
       if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) speedHold.finish()
-      reveal()
       return
     }
     const start = touch.current
@@ -292,7 +314,6 @@ export function VideoControls({ video, children, resolution, subtitles }: { vide
     const delta = dx / Math.max(1, event.currentTarget.clientWidth) * Math.min(duration, 120)
     start.destination = Math.max(0, Math.min(duration, start.position + delta))
     setTarget(start.destination)
-    feedback(playbackTime(start.destination))
   }
   const cancelGesture = () => {
     speedHold.finish()
@@ -318,19 +339,18 @@ export function VideoControls({ video, children, resolution, subtitles }: { vide
     if (event.pointerType === 'mouse' || !start || start.id !== event.pointerId) return
     touch.current = null
     if (start.axis) {
-      if (start.destination !== null) seekTo(start.destination, false)
+      if (start.destination !== null) seekTo(start.destination)
       return
     }
     event.preventDefault()
     const previous = tap.current
-    const now = performance.now()
-    if (previous && now - previous.time < 320 && previous.zone === start.zone) {
+    if (previous && previous.zone === start.zone) {
       tap.current = null
       window.clearTimeout(clickTimer.current)
-      if (start.zone) seek(start.zone * 30, false)
+      if (start.zone) seek(start.zone * 30)
       else toggle()
     } else {
-      tap.current = { time: now, zone: start.zone }
+      tap.current = { time: performance.now(), zone: start.zone }
       window.clearTimeout(clickTimer.current)
       if (show) hide()
       clickTimer.current = window.setTimeout(() => { tap.current = null; if (!show) reveal() }, 320)
@@ -341,7 +361,7 @@ export function VideoControls({ video, children, resolution, subtitles }: { vide
       speedHold.finish()
       if (event.pointerType === 'mouse' && event.button === 0 && !(event.target as HTMLElement).closest(PLAYER_INTERACTIVE)) stage.current?.focus({ preventScroll: true })
     }}
-    onPointerMove={event => { if (event.pointerType === 'mouse') reveal() }}
+    onPointerMove={event => { if (event.pointerType === 'mouse' && !mouseStart.current && !speedHold.isLong()) reveal() }}
     onPointerLeave={event => { if (event.pointerType === 'mouse') hide() }}
     onFocus={event => { if ((event.target as HTMLElement).matches(':focus-visible')) reveal() }}
     onBlur={() => speedHold.finish()}
@@ -372,7 +392,7 @@ export function VideoControls({ video, children, resolution, subtitles }: { vide
           onPointerUp={() => { pointerProgress.current = false; stage.current?.focus({ preventScroll: true }) }}
           onPointerCancel={() => { pointerProgress.current = false; stage.current?.focus({ preventScroll: true }) }}
           onLostPointerCapture={() => { if (pointerProgress.current) { pointerProgress.current = false; stage.current?.focus({ preventScroll: true }) } }}
-          onChange={event => seekTo(Number(event.target.value))} />
+          onChange={event => { seekTo(Number(event.target.value)); reveal() }} />
         <span>{playbackTime(state.duration)}</span></div>
       <div className="video-controls-row">
         <button type="button" aria-label={state.paused ? t('播放') : t('暂停')} onClick={toggle}>{state.paused ? <Play /> : <Pause />}</button>
