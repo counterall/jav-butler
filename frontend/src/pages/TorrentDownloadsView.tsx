@@ -40,9 +40,11 @@ function normalizeTorrentHistorySearch(value: string): string | null {
 export function TorrentDownloadsView({
   active,
   navigation,
+  overviewLink,
 }: {
   active: boolean
   navigation: ReactNode
+  overviewLink: ReactNode
 }) {
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -149,6 +151,7 @@ export function TorrentDownloadsView({
         description={t('BT、Web 下载队列与失败任务归档')}
         actions={(
           <>
+            {overviewLink}
             <StatusBadge tone={downloaderOnline ? 'success' : downloaderConfigured || status.isError ? 'warning' : 'neutral'}>
               {downloaderOnline ? `qB ${status.data?.version || t('在线')}` : downloaderConfigured ? t('qB 连接异常') : status.isError ? t('qB 状态未知') : t('qB 未配置')}
             </StatusBadge>

@@ -1,7 +1,7 @@
 import '../styles/downloadLayout.css'
-import { Archive, Globe2, Magnet } from 'lucide-react'
+import { Archive, FolderCog, Globe2, ListChecks, Magnet } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, type KeyboardEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { PageHeader, SkeletonRows } from '../components/ui'
 import { recoverableImport } from '../lib/recoverableImport'
@@ -66,6 +66,17 @@ export function DownloadsPage() {
     selectDownloadView(nextView)
   }
 
+  const overviewLink = (
+    <>
+      <Link className="button button-ghost button-small" to="/organizer">
+        <FolderCog aria-hidden="true" />{t('整理规则')}
+      </Link>
+      <Link className="button button-ghost button-small" to="/tasks">
+        <ListChecks aria-hidden="true" />{t('任务总览')}
+      </Link>
+    </>
+  )
+
   const navigation = (
     <div className="download-view-tabs" role="tablist" aria-label={t('下载任务视图')}>
       {downloadViews.map(({ id, label, panelId, Icon }) => (
@@ -90,11 +101,15 @@ export function DownloadsPage() {
 
   return (
     <div className="page downloads-page">
-      <TorrentDownloadsView active={downloadView === 'bt'} navigation={navigation} />
+      <TorrentDownloadsView active={downloadView === 'bt'} navigation={navigation} overviewLink={overviewLink} />
+      {downloadView !== 'bt' && (
+        <>
+          <PageHeader title={t('下载任务')} description={t('BT、Web 下载队列与失败任务归档')} actions={overviewLink} />
+          {navigation}
+        </>
+      )}
       {downloadView === 'web' ? (
         <>
-          <PageHeader title={t('下载任务')} description={t('BT、Web 下载队列与失败任务归档')} />
-          {navigation}
           {/^(?:FC2[- ]?(?:PPV[- ]?)?\d{3,9}|[a-z]{2,12}[-_]\d{2,8})$/i.test(intakeCode) && (
             <div className="watch-inline-actions" data-browser-import-code={intakeCode}>
               <strong>{intakeCode}</strong><QuickWebDownload key={intakeCode} code={intakeCode} />
@@ -112,19 +127,15 @@ export function DownloadsPage() {
         </>
       ) : null}
       {downloadView === 'archive' ? (
-        <>
-          <PageHeader title={t('下载任务')} description={t('BT、Web 下载队列与失败任务归档')} />
-          {navigation}
-          <Suspense
-            fallback={(
-              <div id="archive-download-panel" role="tabpanel" aria-labelledby="download-view-archive" tabIndex={0}>
-                <SkeletonRows count={6} />
-              </div>
-            )}
-          >
-            <FailedDownloadArchiveView />
-          </Suspense>
-        </>
+        <Suspense
+          fallback={(
+            <div id="archive-download-panel" role="tabpanel" aria-labelledby="download-view-archive" tabIndex={0}>
+              <SkeletonRows count={6} />
+            </div>
+          )}
+        >
+          <FailedDownloadArchiveView />
+        </Suspense>
       ) : null}
     </div>
   )

@@ -225,7 +225,7 @@ class DownloadRoutes(CommonErrorResponses):
     def _handle_magnet_probe_start(self) -> None:
         try:
             payload = self._read_json_body(256 * 1024)
-            result = state.MAGNET_PROBES.start(payload.get("magnets"))
+            result = state.MAGNET_PROBES.start(payload.get("magnets"), catalog_code=payload.get("code") or "")
         except MagnetProbeBusyError as exc:
             self._send_json(
                 {"ok": False, "error": str(exc)}, HTTPStatus.TOO_MANY_REQUESTS
@@ -243,7 +243,7 @@ class DownloadRoutes(CommonErrorResponses):
         try:
             params = query_params(query_string)
             if single_param(params, "view") == "summary":
-                self._send_json({"items": state.MAGNET_PROBES.summaries()})
+                self._send_json({"items": state.MAGNET_PROBES.summaries(single_param(params, "q").strip())})
                 return
             probe_id = single_param(params, "probe_id").strip()
             if not probe_id:

@@ -1,0 +1,11 @@
+.library-detail-files { margin-top: 32px; }
+.library-detail-files > h2 { font-size: 18px; margin: 0 0 12px; }
+.library-detail-file { padding: 16px 0; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.library-detail-file > div { min-width: 0; display: grid; gap: 8px; overflow-wrap: anywhere; }
+.library-detail-file strong { font-size: 13px; }
+.library-detail-file code { font-size: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.library-detail-file .button { flex-shrink: 0; }
+.library-detail-files > .watch-inline-actions { margin-top: 16px; }
+@media (max-width: 700px) {
+  .library-detail-files { margin-top: 24px; }
+}

@@ -870,10 +870,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  startMagnetProbe: (magnets: string[]) =>
+  startMagnetProbe: (magnets: string[], code?: string) =>
     requestJson<MagnetProbePayload>('/api/magnets/probe', {
       method: 'POST',
-      body: JSON.stringify({ magnets }),
+      body: JSON.stringify({ magnets, code }),
     }),
   magnetProbe: (probeId: string) =>
     requestJson<MagnetProbePayload>(`/api/magnets/probe?probe_id=${encodeURIComponent(probeId)}`),

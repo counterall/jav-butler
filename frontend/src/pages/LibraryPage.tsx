@@ -1,4 +1,5 @@
 import { SelectionBatches, useSubmitSelection } from '../components/SelectionBatches'
+import '../styles/libraryFiles.css'
 import '../styles/library.css'
 import { useMutation, useInfiniteQuery } from '@tanstack/react-query'
 import {
@@ -163,6 +164,9 @@ function LibraryBrowser() {
   const routeKey = searchParams.toString()
   const group = searchParams.get('group') || ''
   const ingestedSort = searchParams.get('sort') === 'ingested'
+  const alternateSort = new URLSearchParams(searchParams)
+  if (ingestedSort) alternateSort.delete('sort')
+  else alternateSort.set('sort', 'ingested')
   const selection = useSelection(routeKey)
   const sentinel = useRef<HTMLDivElement>(null)
   const applied = useMemo(() => appliedFilters(searchParams), [routeKey])
@@ -242,17 +246,20 @@ function LibraryBrowser() {
 
   function submitFilters(event: FormEvent) {
     event.preventDefault()
-    const next = new URLSearchParams()
+    const next = new URLSearchParams(searchParams)
     FILTER_KEYS.forEach((key) => {
       const value = draft[key].trim()
       if (value) next.set(key, value)
+      else next.delete(key)
     })
     setSearchParams(next)
   }
 
   function clearFilters() {
     setDraft(emptyFilters)
-    setSearchParams({})
+    const next = new URLSearchParams(searchParams)
+    FILTER_KEYS.forEach(key => next.delete(key))
+    setSearchParams(next)
   }
 
   const unavailable = library.data && !library.data.ok
@@ -276,7 +283,7 @@ function LibraryBrowser() {
       />
       {!group && (
         <div className="library-view-actions">
-          <Link className="button button-secondary" to={ingestedSort ? '/library' : '/library?sort=ingested'}>
+          <Link className="button button-secondary" to={{ pathname: '/library', search: alternateSort.toString() }}>
             {ingestedSort ? <Library aria-hidden="true" /> : <Clock3 aria-hidden="true" />}
             {ingestedSort ? t('返回默认排序') : t('按入库顺序查看')}
           </Link>

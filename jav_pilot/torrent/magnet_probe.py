@@ -12,6 +12,7 @@ from pathlib import Path, PurePosixPath
 from typing import Callable, Iterator
 
 from ..config.app_config import AppConfig
+from ..core.catalog_code import canonical_catalog_code
 from .inputs import catalog_code_from_download_metadata
 from .qbittorrent import (
     PROBE_DOWNLOAD_LIMIT_BYTES_PER_SECOND,
@@ -824,6 +825,7 @@ class MagnetProbeManager:
         magnets: list[str] | tuple[str, ...],
         *,
         purpose: str = "seed",
+        catalog_code: str = "",
     ) -> dict[str, object]:
         parsed = normalize_probe_magnets(magnets)
         clean_purpose = _probe_purpose(purpose)
@@ -851,6 +853,7 @@ class MagnetProbeManager:
                 "ok": True,
                 "probe_id": probe_id,
                 "purpose": clean_purpose,
+                "catalog_code": canonical_catalog_code(catalog_code),
                 "status": "queued",
                 "total": len(parsed),
                 "progress": {
@@ -1001,12 +1004,19 @@ class MagnetProbeManager:
                 "a temporary magnet probe for this hash has not been cleaned"
             )
 
-    def summaries(self) -> list[dict[str, object]]:
+    def summaries(self, code: str = "") -> list[dict[str, object]]:
+        query = canonical_catalog_code(code)
+        if code and not query:
+            return []
         with self._lock:
             self._purge_locked()
             return [
                 {key: copy.deepcopy(job.get(key)) for key in ("probe_id", "status", "progress", "purpose")}
                 for job in reversed(self._jobs.values())
+                if not query or job.get("catalog_code") == query or any(
+                    canonical_catalog_code(item.get("catalog_code")) == query
+                    for item in job.get("items", []) if isinstance(item, dict)
+                )
             ]
 
     def get(self, probe_id: str) -> dict[str, object]:
@@ -1081,6 +1091,7 @@ class MagnetProbeManager:
             }
         result["purpose"] = purpose
         with self._lock:
+            result["catalog_code"] = self._jobs[probe_id].get("catalog_code")
             self._jobs[probe_id] = copy.deepcopy(result)
             self._completed_at[probe_id] = time.monotonic()
             self._controls.pop(probe_id, None)
@@ -1094,6 +1105,7 @@ class MagnetProbeManager:
         with self._lock:
             if probe_id in self._jobs:
                 updated = copy.deepcopy(payload)
+                updated["catalog_code"] = self._jobs[probe_id].get("catalog_code")
                 if (
                     self._jobs[probe_id].get("status") == "cancelling"
                     and updated.get("status") in {"queued", "running"}

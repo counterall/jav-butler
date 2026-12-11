@@ -3,7 +3,7 @@ import { t } from './i18n'
 import { subtitleStatusLabel } from './subtitles'
 import { webDownloadStatusLabel } from './webDownloads'
 import { metadataJobLabels } from './metadataStatus'
-import type { TorrentStage } from '../types'
+import type { MagnetProbeStatus, TorrentStage } from '../types'
 
 export const taskSources = {
   bt: t('BT 下载'),
@@ -20,6 +20,15 @@ export const torrentStages: Record<TorrentStage, string> = {
   paused: t('已暂停'),
   completed: t('已完成'),
   error: t('异常'),
+}
+const probeStatusLabels: Record<MagnetProbeStatus, string> = {
+  queued: t('排队中'),
+  running: t('探测中'),
+  cleaning: t('正在清理'),
+  cancelling: t('正在取消'),
+  complete: t('已完成'),
+  failed: t('失败'),
+  cancelled: t('已取消'),
 }
 export interface TaskSummary {
   id: string
@@ -91,14 +100,14 @@ export async function taskPage(source: TaskSource, page: number, code: string): 
     }
   }
   const data = await requestJson<{
-    items: { probe_id: string; status: string; progress: { resolved: number; total: number } }[]
-  }>('/api/magnets/probe?view=summary')
+    items: { probe_id: string; status: MagnetProbeStatus; progress: { resolved: number; total: number } | null }[]
+  }>('/api/magnets/probe?' + new URLSearchParams({ view: 'summary', q: code }))
   return {
     more: false,
     rows: data.items.map((job) => ({
       id: job.probe_id,
-      title: t('磁链探测') + ' · ' + job.progress.resolved + '/' + job.progress.total,
-      status: webDownloadStatusLabel(job.status),
+      title: job.progress ? t('磁链探测') + ' · ' + job.progress.resolved + '/' + job.progress.total : t('磁链探测'),
+      status: probeStatusLabels[job.status] || t('未知状态'),
       href: '/tasks?probe=' + encodeURIComponent(job.probe_id),
     })),
   }

@@ -29,7 +29,7 @@ export function FavoritesPage() {
   const filtered = items.filter(item => (!kind || item.kind === kind) && `${item.title} ${item.code} ${item.source} ${item.editions.join(' ')}`.toLowerCase().includes(query.toLowerCase()))
   return <div className="page watch-page">
     <PageHeader title={t('收藏')} description={t('资料页用于查看信息，站点作品进入作品页，播放链接直接开始解析播放。')}
-      actions={<Link className="button button-secondary button-small" to="/watch"><Play aria-hidden="true" />{t('在线观看')}</Link>} />
+      actions={filtered.length > 0 && <Link className="button button-secondary button-small" to="/watch"><Play aria-hidden="true" />{t('在线观看')}</Link>} />
     <div className="watch-favorite-tools">
       <nav className="watch-source-tabs" aria-label={t('收藏类型')}>
         <Button type="button" aria-pressed={!kind} variant={!kind ? 'primary' : 'ghost'} onClick={() => setKind('')}>{t('全部收藏')} <span>{items.length}</span></Button>
@@ -43,7 +43,7 @@ export function FavoritesPage() {
       <Button type="button" onClick={() => void bookmarks.refetch()}>{t('重试')}</Button></InlineNotice>
       : !filtered.length ? <EmptyState title={items.length ? t('没有符合条件的收藏') : t('还没有收藏')}
         description={items.length ? t('尝试其他关键词或收藏类型。') : t('在作品详情页收藏资料，或在在线观看中保存作品与播放入口。')}
-        action={<Link className="button button-primary" to="/watch"><BookmarkIcon aria-hidden="true" />{t('浏览在线观看')}</Link>} />
+        action={items.length ? <Button onClick={() => { setKind(''); setQuery('') }}>{t('清除筛选')}</Button> : <Link className="button button-primary" to="/watch"><BookmarkIcon aria-hidden="true" />{t('浏览在线观看')}</Link>} />
         : <div className="watch-entry-list">{filtered.map(item => <div key={item.id} className={selection.managing ? 'selection-row' : undefined}><SelectionCheck selection={selection} id={item.id} name={item.title} disabled={bulk.isPending} /><FavoriteRow item={item} removing={remove.isPending && remove.variables === item.id} onRemove={() => remove.mutate(item.id)} /></div>)}</div>}
   </div>
 }

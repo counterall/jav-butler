@@ -84,6 +84,10 @@ class CoverUpstreamError(CoverProxyError):
     category = "upstream"
 
 
+class _CoverForbidden(CoverUpstreamError):
+    pass
+
+
 class _CoverNotFound(CoverUpstreamError):
     pass
 
@@ -217,23 +221,57 @@ def open_cover(
 
     active_settings = settings if settings is not None else load_settings()
     policy = _policy_for_source(source, url, active_settings)
+    deadline = time.monotonic() + timeout
+
+    def open_candidate(candidate: str, candidate_policy: _CoverPolicy) -> CoverStream:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise CoverUpstreamError("cover upstream request timed out")
+        return _open_limited_cover(candidate, candidate_policy, remaining, max_bytes)
+
+    try:
+        return open_candidate(url, policy)
+    except (_CoverForbidden, _CoverNotFound) as error:
+        path = urlsplit(url).path
+        if source == "av123" and isinstance(error, _CoverNotFound):
+            match = _AV123_COVER_PATH.fullmatch(path)
+            if match:
+                preview = f"https://icdn.123av.me/preview/{match['work']}/preview.png"
+                return open_candidate(preview, replace(policy, path_pattern=_AV123_PREVIEW_PATH))
+        if source != "missav":
+            raise
+        # Some works publish only one cover size. Edition-specific pages can
+        # also share the cover of their original release.
+        slug, filename = path.strip("/").split("/")
+        original = re.sub(r"(?:-(?:chinese-subtitle|english-subtitle|uncensored(?:-leak(?:ed)?)?|leak))+$", "", slug)
+        alternate = "cover-n.jpg" if filename == "cover-t.jpg" else "cover-t.jpg"
+        for target_slug, target_file in dict.fromkeys([(original, filename), (original, alternate)]):
+            candidate = f"https://fourhoi.com/{target_slug}/{target_file}"
+            if urlsplit(candidate).path == path:
+                continue
+            try:
+                return open_candidate(candidate, policy)
+            except (_CoverForbidden, _CoverNotFound):
+                continue
+        # Only an exact, conventional distributor product code is eligible.
+        # A redirect to the distributor's generic missing-image artwork is rejected.
+        code = re.fullmatch(r"([a-z]{2,12})-(\d{2,5})", original.lower())
+        if not code:
+            raise
+        product = code[1] + code[2].zfill(5)
+        path = f"/digital/video/{product}/{product}pl.jpg"
+        distributor = _CoverPolicy(("https", "pics.dmm.co.jp", 443), "https://www.dmm.co.jp/",
+                                   path_pattern=re.compile(re.escape(path)))
+        return open_candidate("https://pics.dmm.co.jp" + path, distributor)
+
+
+def _open_limited_cover(url: str, policy: _CoverPolicy, timeout: float, max_bytes: int) -> CoverStream:
     _validate_cover_url(url, policy)
     origin_slot = _origin_limiter(policy.origin)
-    if not origin_slot.acquire(timeout=COVER_ORIGIN_QUEUE_TIMEOUT_SECONDS):
+    if not origin_slot.acquire(timeout=min(timeout, COVER_ORIGIN_QUEUE_TIMEOUT_SECONDS)):
         raise CoverUpstreamError("cover upstream is busy; retry later")
     try:
-        try:
-            stream = _open_cover_stream(url, policy, timeout=timeout, max_bytes=max_bytes)
-        except _CoverNotFound:
-            # Recommendations can advertise a static cover before the CDN has it.
-            match = _AV123_COVER_PATH.fullmatch(urlsplit(url).path)
-            if source != "av123" or not match:
-                raise
-            preview = f"https://icdn.123av.me/preview/{match['work']}/preview.png"
-            stream = _open_cover_stream(
-                preview, replace(policy, path_pattern=_AV123_PREVIEW_PATH),
-                timeout=timeout, max_bytes=max_bytes,
-            )
+        stream = _open_cover_stream(url, policy, timeout=timeout, max_bytes=max_bytes)
     except BaseException:
         origin_slot.release()
         raise
@@ -320,6 +358,8 @@ def _open_cover_stream(
             raise
         except HTTPError as exc:
             exc.close()
+            if exc.code == 403:
+                raise _CoverForbidden("cover upstream returned HTTP 403") from exc
             if exc.code == 404:
                 raise _CoverNotFound("cover upstream returned HTTP 404") from exc
             error = CoverUpstreamError(f"cover upstream returned HTTP {exc.code}")

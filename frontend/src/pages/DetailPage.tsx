@@ -7,7 +7,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 
 import { useToast } from '../components/ToastProvider'
 import { BookmarkButton, WatchLink } from '../components/WatchActions'
-import { WorkProgress, InventoryStatus } from '../components/WorkStatus'
+import { InventoryStatus } from '../components/WorkStatus'
 import { WorkEditions } from '../components/WorkEditions'
 import { Button, EmptyState, InlineNotice, PageHeader, ProgressBar, SkeletonRows, StatusBadge } from '../components/ui'
 import { api, workRecoveryScope } from '../lib/api'
@@ -818,7 +818,7 @@ export function DetailPage() {
     setProbeOwnerWorkId(requestedWorkId)
     setProbeStartError('')
     try {
-      const started = await api.startMagnetProbe(magnets)
+      const started = await api.startMagnetProbe(magnets, work.code || undefined)
       if (!requestIsCurrent()) return
       setProbeSeed(started)
       setProbeId(started.probe_id)
@@ -947,7 +947,7 @@ export function DetailPage() {
         description={t('聚合作品详情')}
         actions={
           <>
-            <WatchLink code={displayCode} resources="#work-magnets-title" />
+            <WatchLink code={displayCode} resources={work.magnets.length ? '#work-magnets-title' : webDownloadReady && !webDownloadsQuery.isError ? '#work-web-download' : undefined} />
             <BookmarkButton kind="detail" entry={{ source: '', url: location.pathname + location.search, code: displayCode, title: work.title, cover: cover?.url || '', editions: [] }} />
             {workQuery.isFetching ? (
               <StatusBadge tone="info">
@@ -968,7 +968,6 @@ export function DetailPage() {
         }
       />
 
-      {work.code && <><InventoryStatus code={work.code}/><WorkEditions code={work.code} /><WorkProgress code={work.code}/></>}
       {workQuery.isError && work ? (
         <InlineNotice tone="warning" role="alert">
           <strong>{t('完整详情加载失败')}</strong>
@@ -1025,6 +1024,7 @@ export function DetailPage() {
               </div>
             </div>
             <div className="work-source-summary">
+              {work.code && <InventoryStatus code={work.code} />}
               {work.sources.map((source) => <StatusBadge key={source.source_id}>{sourceName(source.source_id, sites)}</StatusBadge>)}
             </div>
           </div>
@@ -1243,6 +1243,7 @@ export function DetailPage() {
         ) : workQuery.isFetching ? <SkeletonRows count={1} /> : <EmptyState className="compact-empty" title={t('暂无站点详情')} />}
       </section>
 
+      {work.code && <WorkEditions code={work.code} />}
       <section className="work-detail-section" aria-labelledby="work-magnets-title">
         <div className="detail-section-heading">
           <div>
@@ -1293,7 +1294,7 @@ export function DetailPage() {
           onDownload={(magnet) => void addDownload(magnet)}
           onOpenDownloads={() => navigate('/downloads')}
         />}
-        {!workQuery.isFetching && work.code && !work.magnets.length && hasWebDownloadCode && <a className="button button-secondary button-small" href="#work-web-download">{t('改用 Web 下载')}</a>}
+        {!workQuery.isFetching && work.code && !work.magnets.length && webDownloadReady && !webDownloadsQuery.isError && <a className="button button-secondary button-small" href="#work-web-download">{t('改用 Web 下载')}</a>}
       </section>
     </div>
   )

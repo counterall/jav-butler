@@ -76,6 +76,28 @@ def identity(value: str) -> tuple[str, list[str]]:
     return (normalized[0] if normalized else "", editions or ["原片"])
 
 
+def _missav_cover(node, origin: str, target: str, *, detail: bool = False) -> str:
+    candidates = []
+    if detail:
+        image = node.select_one('meta[property="og:image"]')
+        if image:
+            candidates.append(image.get("content"))
+        poster = node.select_one("video[poster]")
+        if poster:
+            candidates.append(poster.get("poster"))
+    else:
+        for image in node.select("img"):
+            candidates.extend(image.get(attr) for attr in ("data-src", "data-original", "data-lazy-src", "src"))
+    for raw in candidates:
+        if isinstance(raw, str):
+            image_url = urljoin(origin + "/", raw.strip())
+            if re.fullmatch(r"https://fourhoi\.com/[a-zA-Z0-9._-]+/cover(?:-[nt])?\.jpg(?:\?[^#\s]*)?", image_url):
+                return image_url
+    slug = urlsplit(target).path.rstrip("/").rsplit("/", 1)[-1]
+    filename = "cover-n.jpg" if detail else "cover-t.jpg"
+    return f"https://fourhoi.com/{slug}/{filename}"
+
+
 def parse_catalog(source: str, origin: str, document: str, query: str = "", page: int = 1) -> dict:
     if is_challenge(document):
         raise WebDownloadProviderError("站点验证尚未完成", code="challenge_active")
@@ -114,6 +136,8 @@ def parse_catalog(source: str, origin: str, document: str, query: str = "", page
             cover = str((image.get("data-original") or image.get("data-src") or image.get("data-lazy-src") or image.get("src") or "") if image else "")
             preview_node = card.select_one(preview_selector)
             preview = urljoin(origin, str(preview_node[preview_attr])) if preview_node and preview_node.get(preview_attr) else ""
+            if source == "missav":
+                cover = _missav_cover(card, origin, target)
             if source == "av123" and not cover:
                 cover = preview
             cover = urljoin(origin, cover) if cover else ""
@@ -192,6 +216,8 @@ def describe(source: str, url: str) -> dict:
         raise WebDownloadProviderError("站点作品暂时无法解析", code="response_invalid")
     image = soup.select_one('meta[property="og:image"]')
     cover = urljoin(origin, str(image.get("content") or "")) if image else ""
+    if source == "missav":
+        cover = _missav_cover(soup, origin, url, detail=True)
     if source == "av123":
         from .av123 import artwork_url, poster
         cover = poster(document) or artwork_url(urlsplit(url).path.rsplit("/", 1)[-1], preview=True)
@@ -247,8 +273,6 @@ def recommendations(source: str, url: str) -> list[dict]:
         headers={'Origin': origin, 'Referer': url}, timeout=12, allow_redirects=False)
     if response.status_code != 200 or len(response.content) > 1024 * 1024:
         raise WebDownloadProviderError('Recommendation service unavailable', code='upstream_unavailable')
-    image = soup.select_one('meta[property="og:image"]')
-    image_origin = _origin(str(image.get('content') or '')) if image else ''
     entries = []
     for item in response.json().get('recomms', [])[:16]:
         target_slug = str(item.get('id') or '')
@@ -262,6 +286,6 @@ def recommendations(source: str, url: str) -> list[dict]:
             editions = ['中文字幕'] + [value for value in editions if value != '原片']
         entries.append({'source': source, 'url': target, 'code': code,
                         'title': str(values.get('title_zh') or code)[:500], 'editions': editions,
-                        'cover': image_origin + '/' + target_slug + '/cover-t.jpg' if image_origin.startswith('https://') else '',
-                        'preview': image_origin + '/' + target_slug + '/preview.mp4' if image_origin == 'https://fourhoi.com' else ''})
+                        'cover': f'https://fourhoi.com/{target_slug}/cover-t.jpg',
+                        'preview': f'https://fourhoi.com/{target_slug}/preview.mp4'})
     return entries

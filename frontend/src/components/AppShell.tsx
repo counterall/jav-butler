@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Captions, Clapperboard, Compass, Download, FileImage, Film, FolderCog, Globe2, Library, ListChecks, ListRestart, type LucideIcon, PanelLeftClose, PanelLeftOpen, ChevronRight, Search, Settings, Trophy, Wrench } from 'lucide-react'
+import { Captions, Clapperboard, Compass, Download, FileImage, Film, Globe2, Library, ListChecks, ListRestart, type LucideIcon, PanelLeftClose, PanelLeftOpen, ChevronRight, Search, Settings, Trophy, Wrench } from 'lucide-react'
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom'
 
@@ -184,7 +184,7 @@ function useRouteLifecycle(mainContentRef: RefObject<HTMLElement | null>): Route
     let announced = false
     let focused = false
     const applyRouteFocus = () => {
-      const heading = mainContentRef.current?.querySelector<HTMLElement>('[data-page-heading]')
+      const heading = mainContentRef.current?.querySelector<HTMLElement>('[data-page-heading]:not([hidden] *)')
       if (heading && !announced) {
         const title = heading.textContent?.trim()
         if (title) setAnnouncement({ key: location.key, title })
@@ -257,11 +257,9 @@ const navigationGroups: NavigationGroup[] = [
     label: tc('导航', '任务'),
     icon: ListChecks,
     items: [
-      { to: '/tasks', label: t('任务总览'), icon: ListChecks },
       { to: '/downloads', label: t('下载'), icon: Download },
       { to: '/metadata', label: t('元数据'), icon: FileImage },
       { to: '/subtitles', label: t('字幕'), icon: Captions },
-      { to: '/organizer', label: t('整理规则'), icon: FolderCog },
     ],
   },
   {
@@ -282,7 +280,9 @@ interface NavigationTargets {
 
 function isItemActive(to: string, pathname: string, searchActive: boolean): boolean {
   if (to === '/search') return searchActive
-  if (to === '/settings' && pathname === '/workflow-defaults') return true
+  if (to === '/downloads' && pathname === '/tasks') return true
+  if (to === '/history' && pathname === '/search-history') return true
+  if (to === '/settings' && (pathname === '/workflow-defaults' || pathname === '/organizer')) return true
   return pathname === to || pathname.startsWith(`${to}/`)
 }
 

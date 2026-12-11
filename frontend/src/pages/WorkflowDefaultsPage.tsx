@@ -28,18 +28,12 @@ const EXISTING_POLICIES: Array<{ value: WebDownloadExistingPolicy; label: string
 
 function Section({ id, icon, title, description, children }: { id?: string; icon: ReactNode; title: string; description: string; children: ReactNode }) {
   return (
-    <AdaptiveDisclosure id={id} title={<>{icon}<span>{title}</span></>} className="workflow-defaults-section"><section className="settings-section">
-      <div className="settings-section-header">
-        <div>
-          {icon}
-          <div>
-            <h2>{title}</h2>
-            <span>{description}</span>
-          </div>
-        </div>
+    <AdaptiveDisclosure id={id} title={<>{icon}<span>{title}</span></>} className="workflow-defaults-section">
+      <div className="settings-section">
+        <p className="workflow-section-description">{description}</p>
+        {children}
       </div>
-      {children}
-    </section></AdaptiveDisclosure>
+    </AdaptiveDisclosure>
   )
 }
 
