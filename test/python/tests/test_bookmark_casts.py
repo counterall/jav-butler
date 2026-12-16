@@ -190,9 +190,9 @@ def test_javbus_is_left_alone_after_several_works_failed_but_pages_still_work(we
     store.save_bookmark(JABLE)
     worker.process_cast(store.next_cast(time.time()))
     assert web.requests == [JABLE["url"]] and store.known_cast("ABC-123") == ["佐藤花子"]
-    worker.retry()
+    worker.lift_pauses()
     assert "javbus" in worker._pauses
-    worker.retry(casts=True)
+    worker.lift_pauses(casts=True)
     assert not worker._pauses
 
 
@@ -269,7 +269,7 @@ def test_a_name_that_arrives_is_reported_together_with_the_cover(web):
 
 def test_worker_fetches_a_new_cover_during_a_long_run_of_names(web, monkeypatch):
     image = covers._Cover(b"jpeg", "jable", "https://assets.fs1.app/a.jpg")
-    monkeypatch.setattr(covers.BookmarkCoverWorker, "_resolve", lambda self, bookmark: image)
+    monkeypatch.setattr(covers.BookmarkCoverWorker, "_known_image", lambda self, bookmark: image)
     monkeypatch.setattr(covers, "_CAST_INTERVAL", 60)
     monkeypatch.setattr(covers, "_IMAGE_INTERVAL", 0)
     for number in range(20):
@@ -280,7 +280,7 @@ def test_worker_fetches_a_new_cover_during_a_long_run_of_names(web, monkeypatch)
     while time.monotonic() < deadline and {item["cover_state"] for item in store.list_bookmarks()} != {"ready"}:
         time.sleep(0.05)
     assert {item["cover_state"] for item in store.list_bookmarks()} == {"ready"}
-    assert 50 < worker._idle_time() <= 60
+    assert 50 < worker._name_turn() <= 60
     assert worker.stop(timeout=5)
     assert len([key for key in web.requests if key.startswith("ABC-")]) == 1
 
