@@ -48,6 +48,7 @@ def web(tmp_path, monkeypatch):
 
     monkeypatch.setattr(covers, "fetch_cover", fetch_cover)
     monkeypatch.setattr(covers, "page_metadata", lambda source, url: {"cover": answer(state.pages, url)})
+    monkeypatch.setattr(covers, "javbus_names", lambda *args: [])
     monkeypatch.setattr(covers, "load_settings", lambda: state.settings)
     monkeypatch.setattr(covers, "_PAGE_INTERVAL", 0)
     return state
@@ -213,9 +214,9 @@ def test_changes_report_only_what_is_new(web):
     web.images["jable", JABLE_COVER] = picture()
     store.save_bookmark({**JABLE, "cover": JABLE_COVER})
     revision = store.bookmark_list()["revision"]
-    assert store.cover_changes(revision)["items"] == []
+    assert store.lookup_changes(revision)["items"] == []
     item = run_once()
-    changes = store.cover_changes(revision)
+    changes = store.lookup_changes(revision)
     assert [change["cover_version"] for change in changes["items"]] == [item["cover_version"]]
     assert changes["revision"] > revision
 

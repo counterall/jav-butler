@@ -165,7 +165,7 @@ class WatchingRoutes(BaseHandler):
             since = float(_param(query, "since", "0"))
             if not math.isfinite(since):
                 raise ValueError("请求参数无效")
-            self._send_json(store.cover_changes(since))
+            self._send_json(store.lookup_changes(since))
         except (ValueError, *_STORAGE_ERRORS) as exc:
             self._watch_error(exc)
 
@@ -200,6 +200,10 @@ class WatchingRoutes(BaseHandler):
             elif action == "retry_covers":
                 store.retry_covers(selected_ids(payload["ids"]) if "ids" in payload else None)
                 wake_bookmark_cover_worker(retry=True)
+                self._send_json({"ok": True})
+            elif action == "retry_actresses":
+                store.retry_casts(selected_ids(payload["ids"]) if "ids" in payload else None)
+                wake_bookmark_cover_worker(retry=True, casts=True)
                 self._send_json({"ok": True})
             else:
                 raise ValueError("收藏操作无效")

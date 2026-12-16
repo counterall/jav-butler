@@ -6,6 +6,7 @@ import os
 import sqlite3
 import sys
 import tempfile
+import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -46,9 +47,22 @@ def main() -> None:
 
         covers.fetch_cover = fetch_cover
         covers.page_metadata = lambda source, url: {
+            "title": "", "actresses": [],
             "cover": "https://assets.fs1.app/contents/videos_screenshots/1/404/preview.jpg" if "404" in url
             else "https://assets.fs1.app/contents/videos_screenshots/1/2/preview.jpg"}
-        covers._PAGE_INTERVAL = 0
+        # "abc-404" has no known names; every other work has the same two made-up ones.
+        # "solo" works have one name of their own and "late" ones are slow, so that names arrive while the page is open.
+        def javbus_names(code, settings, indexers):
+            if "404" in code:
+                return []
+            if "SOLO" in code:
+                return ["独り" + code.rsplit("-", 1)[-1]]
+            if "LATE" in code:
+                time.sleep(2)
+            return ["佐藤花子", "鈴木桃"]
+
+        covers.javbus_names = javbus_names
+        covers._PAGE_INTERVAL = covers._CAST_INTERVAL = 0
         covers._RETRY_DELAYS = (0.1, 0.1, 0.1, 0.1)
         start_bookmark_cover_worker()
         ThreadingHTTPServer(("127.0.0.1", args.port), JavPilotHandler).serve_forever()

@@ -1,4 +1,4 @@
-"""Background thumbnails: every bookmark keeps its own small copy of its cover.
+"""Background lookups: every bookmark keeps a small copy of its cover and its actresses' names.
 
 Images are requested only through the cover proxy's allowlists, and pages only
 from the configured origin of an enabled site.
@@ -18,10 +18,12 @@ from PIL import Image, ImageOps
 from ..config.settings import load_settings
 from ..core.migrations import MigrationError
 from ..core.observability import emit_json_log
+from ..media_metadata.sources import MediaMetadataSourceError
 from ..search.cover_proxy import CoverProxyError, fetch_cover
 from ..web_download.providers import WebDownloadProviderError
 from . import store
 from .av123 import artwork_url
+from .casts import PAGE_SITES, clean_names, javbus_indexers, javbus_names, page_shows
 from .catalog import PROVIDERS, page_metadata
 
 _RETRY_DELAYS = (60.0, 600.0, 3_600.0, 21_600.0)
@@ -32,6 +34,10 @@ _BUSY_DELAY = 120.0
 _SITE_PAUSE = 900.0
 _MAX_SITE_PAUSE = 21_600.0
 _PAGE_INTERVAL = 5.0
+_CAST_INTERVAL = 3.0
+# One work can fail by itself; several in a row mean that the site does not answer.
+_JAVBUS_FAILURES = 3
+_JAVBUS = "javbus"
 _IMAGE_INTERVAL = 0.3
 _IDLE_SECONDS = 300.0
 _STORAGE_RETRY_SECONDS = 30.0
@@ -89,6 +95,9 @@ class BookmarkCoverWorker:
         self._wake = threading.Event()
         self._thread = threading.Thread(target=self._run, name="bookmark-covers", daemon=True)
         self._pauses: dict[str, tuple[float, float]] = {}
+        self._page_after: dict[str, float] = {}
+        self._cast_after = 0.0
+        self._javbus_failed: set[str] = set()
 
     def start(self) -> None:
         self._thread.start()
@@ -96,9 +105,10 @@ class BookmarkCoverWorker:
     def wake(self) -> None:
         self._wake.set()
 
-    def retry(self) -> None:
-        """An explicit retry also ends the pause of a site that had blocked us."""
-        self._pauses.clear()
+    def retry(self, *, casts: bool = False) -> None:
+        """An explicit retry also ends the pauses of the sites it needs."""
+        for source in (*PROVIDERS, *((_JAVBUS,) if casts else ())):
+            self._pauses.pop(source, None)
         self._wake.set()
 
     def stop(self, *, timeout: float) -> bool:
@@ -114,19 +124,31 @@ class BookmarkCoverWorker:
             self._wake.clear()
             try:
                 if not synchronized:
-                    store.synchronize_covers()
+                    store.synchronize_lookups()
                     synchronized = True
-                bookmark = store.next_cover(time.time())
-                if bookmark is None:
-                    due = store.next_cover_time()
-                    delay = _IDLE_SECONDS if due is None else min(max(due - time.time(), 0.1), _IDLE_SECONDS)
-                    self._wake.wait(delay)
+                # Names are paced, so covers never wait for more than one of them.
+                cast = store.next_cast(time.time()) if time.monotonic() >= self._cast_after else None
+                if cast:
+                    self.process_cast(cast)
+                cover = None if self._stop.is_set() else store.next_cover(time.time())
+                if cover:
+                    self.process(cover)
+                if not cast and not cover:
+                    self._wake.wait(self._idle_time())
                     continue
-                self.process(bookmark)
             except (OSError, sqlite3.Error, MigrationError):
                 emit_json_log("bookmark_covers", "storage_unavailable", level="warning", error_code="storage_unavailable")
                 self._stop.wait(_STORAGE_RETRY_SECONDS)
             self._stop.wait(_IMAGE_INTERVAL)
+
+    def _idle_time(self) -> float:
+        now = time.time()
+        due = [_IDLE_SECONDS]
+        if (cover := store.next_cover_time()) is not None:
+            due.append(cover - now)
+        if (cast := store.next_cast_time()) is not None:
+            due.append(max(cast - now, self._cast_after - time.monotonic()))
+        return max(min(due), 0.1)
 
     def process(self, bookmark: dict) -> None:
         attempts = bookmark["attempts"]
@@ -177,7 +199,8 @@ class BookmarkCoverWorker:
             if derived and not usable:
                 raise _Later(_DISABLED_SITE_DELAY)
             return exhausted
-        url = self._page_cover(bookmark)
+        page = self._open_page(source, bookmark["url"])
+        url = page["cover"] if page else ""
         if not url or (source, url) in tried:
             return exhausted
         cover, permanent = self._fetch(source, url, settings)
@@ -191,27 +214,97 @@ class BookmarkCoverWorker:
         except ValueError:
             return None, True
 
-    def _page_cover(self, bookmark: dict) -> str:
-        source = bookmark["source"]
-        until, length = self._pauses.get(source, (0.0, 0.0))
-        remaining = until - time.monotonic()
+    def _check_pause(self, source: str) -> None:
+        remaining = self._pauses.get(source, (0.0, 0.0))[0] - time.monotonic()
         if remaining > 0:
             raise _Later(remaining)
-        if self._stop.is_set():
+
+    def _pause(self, source: str) -> float:
+        """Leave a site alone, twice as long each time it has not recovered."""
+        length = min(max(self._pauses.get(source, (0.0, 0.0))[1] * 2, _SITE_PAUSE), _MAX_SITE_PAUSE)
+        self._pauses[source] = (time.monotonic() + length, length)
+        return length
+
+    def _open_page(self, source: str, url: str) -> dict | None:
+        """What a work page says, or ``None`` when the site has no such page."""
+        self._check_pause(source)
+        if self._stop.wait(max(self._page_after.get(source, 0.0) - time.monotonic(), 0)):
             raise _Later(0)
         try:
-            cover = page_metadata(source, bookmark["url"])["cover"]
+            page = page_metadata(source, url)
         except WebDownloadProviderError as exc:
             if exc.code == "busy":
                 raise _Later(_BUSY_DELAY) from exc
             if exc.code in {"challenge_active", "rate_limited"}:
-                length = min(max(length * 2, _SITE_PAUSE), _MAX_SITE_PAUSE)
-                self._pauses[source] = (time.monotonic() + length, length)
-                raise _Later(length) from exc
+                raise _Later(self._pause(source)) from exc
             if exc.code == "not_found":
-                return ""
+                return None
             raise
         finally:
-            self._stop.wait(_PAGE_INTERVAL)
+            self._page_after[source] = time.monotonic() + _PAGE_INTERVAL
         self._pauses.pop(source, None)
-        return cover
+        return page
+
+    def process_cast(self, bookmark: dict) -> None:
+        attempts = bookmark["attempts"]
+        names = store.known_cast(bookmark["lookup_code"])
+        missing = False
+        if not names:
+            try:
+                names, missing = self._find_cast(bookmark)
+            except _Later as later:
+                store.defer_cast(bookmark, next_at=time.time() + later.delay, attempts=attempts)
+                return
+            except Exception as exc:  # noqa: BLE001 - one bad bookmark must not stop the others.
+                emit_json_log("bookmark_covers", "cast_failed", level="warning", error_code=type(exc).__name__[:64])
+            finally:
+                self._cast_after = time.monotonic() + _CAST_INTERVAL
+        if names:
+            store.store_cast(bookmark, names)
+        elif attempts < (_MISSING_CHECKS - 1 if missing else len(_RETRY_DELAYS)):
+            store.defer_cast(bookmark, next_at=time.time() + _RETRY_DELAYS[attempts], attempts=attempts + 1)
+        else:
+            store.fail_cast(bookmark)
+
+    def _find_cast(self, bookmark: dict) -> tuple[list[str], bool]:
+        """The names, and whether every source answered that it has none."""
+        settings = load_settings()
+        code, source = bookmark["lookup_code"], bookmark["source"]
+        sites = {str(site["id"]): site for site in settings["sites"] if site.get("enabled")}
+        answered = True
+        later: _Later | None = None
+        # JavBus does not have FC2 works.
+        indexers = javbus_indexers(settings) if code and not code.startswith("FC2-") else {}
+        if indexers:
+            try:
+                self._check_pause(_JAVBUS)
+                if names := javbus_names(code, settings, indexers):
+                    self._javbus_answered()
+                    return names, False
+                self._javbus_answered()
+            except _Later as exc:
+                later = exc
+            except MediaMetadataSourceError:
+                answered = False
+                self._javbus_failed.add(bookmark["id"])
+                if len(self._javbus_failed) >= _JAVBUS_FAILURES:
+                    self._javbus_failed.clear()
+                    later = _Later(self._pause(_JAVBUS))
+        # The page of the favorite itself, or the one MissAV would have for this code.
+        own = source in PAGE_SITES and source in sites
+        site = source if own else "missav" if code and "missav" in sites else ""
+        if site:
+            url = bookmark["url"] if own else f"{sites[site]['base_url'].rstrip('/')}/cn/{code.lower()}"
+            page = self._open_page(site, url)
+            if page and (own or page_shows(code, page["title"])):
+                if names := clean_names(page["actresses"]):
+                    return names, False
+        if later:
+            raise later
+        if not indexers and not site and (code or source in PAGE_SITES):
+            raise _Later(_DISABLED_SITE_DELAY)
+        return [], answered
+
+    def _javbus_answered(self) -> None:
+        self._javbus_failed.clear()
+        self._pauses.pop(_JAVBUS, None)

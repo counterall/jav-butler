@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { parseBookmarks, readBookmarkFile } from '../../frontend/src/lib/bookmarkImport'
-import { bookmarkCoverUrl, bookmarkKey, mergeCovers, type Bookmark } from '../../frontend/src/lib/watching'
+import { bookmarkCoverUrl, bookmarkKey, mergeLookups, type Bookmark } from '../../frontend/src/lib/watching'
 
 // jsdom has no Blob.text().
 File.prototype.text ??= function (this: File) {
@@ -78,7 +78,7 @@ it.each([
 })
 
 describe('thumbnails', () => {
-  const item = { id: 'a', source: '', cover: 'https://img.example/a.jpg', cover_source: 'javbus', cover_state: 'pending', cover_version: 0 } as Bookmark
+  const item = { id: 'a', source: '', cover: 'https://img.example/a.jpg', cover_source: 'javbus', cover_state: 'pending', cover_version: 0, actresses: ['A'], cast_state: 'ready' } as Bookmark
 
   it('prefers the stored copy and never requests an image known to be missing', () => {
     expect(bookmarkCoverUrl({ ...item, cover_version: 7, cover_state: 'failed' })).toBe('/api/bookmarks/cover?id=a&v=7')
@@ -89,7 +89,7 @@ describe('thumbnails', () => {
 
   it('merges changes without touching other bookmarks', () => {
     const other = { ...item, id: 'b' }
-    const merged = mergeCovers({ items: [item, other], revision: 1 }, { items: [{ ...item, cover_state: 'ready', cover_version: 9 }], revision: 2 })
+    const merged = mergeLookups({ items: [item, other], revision: 1 }, { items: [{ ...item, cover_state: 'ready', cover_version: 9 }], revision: 2 })
     expect(merged.revision).toBe(2)
     expect(merged.items[0].cover_version).toBe(9)
     expect(merged.items[1]).toBe(other)

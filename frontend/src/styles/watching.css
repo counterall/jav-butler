@@ -13,8 +13,8 @@
 .watch-help { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .watch-cover-progress { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; color: var(--ink-soft); font-size: 13px; }
 .watch-entry-list { border: 1px solid var(--border); border-radius: var(--radius-surface); background: var(--surface); overflow: hidden; }
-.watch-entry { display: grid; grid-template-columns: 144px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 16px; border-bottom: 1px solid var(--border); }
-.watch-entry:last-child { border-bottom: 0; }
+.watch-entry { display: grid; grid-template-columns: 144px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 16px; }
+.watch-entry-list > * + * { border-top: 1px solid var(--border); }
 .watch-entry-cover { display: block; aspect-ratio: 16 / 10; overflow: hidden; background: var(--surface-muted); border-radius: var(--radius-control); }
 .watch-entry-cover img, .watch-work-cover img { width: 100%; height: 100%; object-fit: cover; }
 .watch-entry-cover .stable-image-placeholder { height: 100%; min-height: 0; }
@@ -57,6 +57,19 @@
 .watch-player-toolbar label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .watch-player-status { padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--ink-soft); }
 .watch-favorite-tools { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.favorite-view, .favorite-heading, .favorite-actresses { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.favorite-view .segmented-control { width: auto; }
+.favorite-view .segmented-control button { display: inline-flex; align-items: center; gap: 6px; }
+.favorite-view .segmented-control svg { width: 16px; height: 16px; }
+.favorite-view select { flex: 0 1 240px; width: auto; min-width: 0; }
+.favorite-group { display: grid; gap: 12px; min-width: 0; }
+.favorite-heading h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.favorite-actresses { margin-bottom: 4px; gap: 2px 10px; }
+.favorite-actresses button { border-radius: 4px; min-height: 24px; padding: 0; border: 0; background: none; color: var(--primary); font-size: 13px; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.favorite-actresses button:hover { text-decoration: underline; }
+.favorite-grid .watch-card-cover .stable-image-placeholder { height: 100%; min-height: 0; }
+.favorite-grid .watch-card-actions .icon-button { flex: none; }
+.favorite-grid .selection-poster:has(.selection-check input:checked) .watch-card { border-color: var(--primary); }
 .watch-filter { display: flex; align-items: center; gap: 8px; }
 .watch-filter input { max-width: 100%; }
 @media (max-width: 700px) {
@@ -80,6 +93,7 @@
   .watch-favorite-tools { align-items: stretch; }
   .watch-filter, .watch-filter input { width: 100%; min-width: 0; }
   .watch-filter input { flex: 1; }
+  .favorite-view select { flex: 1 1 160px; }
 }
 .video-stage { position: relative; overflow: hidden; border-radius: var(--radius-surface); background: #080a0d; color: #fff; isolation: isolate; }
 .video-stage video { border-radius: 0; background: #080a0d; }

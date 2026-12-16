@@ -52,7 +52,7 @@ Torznab 来源配置位于站点的 `torznab` 字段，含 `endpoint`、`pinned_
 
 `POST /api/subtitles/action` 的 `action` 取值：`fetch`（`entry_id`，为媒体库中的一部作品获取字幕）、`batch_missing`（为缺少字幕的作品批量入队，返回 `queued`）、`retry`、`remove`、`forget`（均需 `job_id`）、`select`（`job_id` 与 `candidate_id`，立即下载并换用该候选）。`GET /api/subtitles/candidates?job_id=` 只返回上次查找缓存的候选，不会在请求中联网。失败响应带 `code`（如 `subtitle_file_modified`、`subtitle_job_busy`、`subtitle_multipart_unsupported`），前端据此显示文案。
 
-`GET /api/bookmarks/import` 返回受支持的域名，`POST` 接受 `{"items": [{"url", "title", "added_at"}], "dry_run": true}`：预览与导入返回相同结构，`skipped` 按原因和域名分组，不修改已有收藏。`GET /api/bookmarks/cover?id=` 只返回已保存的缩略图，不会在请求中联网；`cover-status?since=` 返回该修订之后变化的封面。`POST /api/bookmarks/action` 的 `retry_covers` 重新获取 `ids` 指定的封面，省略时重试所有未成功的封面。
+`GET /api/bookmarks/import` 返回受支持的域名，`POST` 接受 `{"items": [{"url", "title", "added_at"}], "dry_run": true}`：预览与导入返回相同结构，`skipped` 按原因和域名分组，不修改已有收藏。`GET /api/bookmarks/cover?id=` 只返回已保存的缩略图，不会在请求中联网；`cover-status?since=` 返回该修订之后变化的封面。`POST /api/bookmarks/action` 的 `retry_covers` 重新获取 `ids` 指定的封面，省略时重试所有未成功的封面。收藏的 `actresses` 为女优姓名，`cast_state` 为 `pending`、`waiting`、`ready` 或 `unknown`；`cover-status` 同时返回姓名的变化，`retry_actresses` 按相同规则重新查找姓名。
 
 AI 翻译的配置与站点设置分开保存：`GET /api/ai-translation` 返回配置、服务商列表与当日请求次数，其中只有 `api_key_configured`，从不返回 API Key；`POST /api/ai-translation/config` 省略 `api_key` 表示保留已保存的 Key，传空字符串表示清除。`POST /api/ai-translation/test` 可带尚未保存的 `config` 试译一句。`POST /api/ai-translate` 接受 `{"texts": [...], "target": "zh-CN"}`，返回与输入对齐的 `translations` 以及 `cached`、`refused`、`failed` 计数；全部失败时返回非 2xx 与中文 `error`。
 
