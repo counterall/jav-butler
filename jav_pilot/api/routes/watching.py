@@ -15,7 +15,7 @@ from ...web_download.providers import WebDownloadProviderError
 from ...core.migrations import MigrationError
 from ...core.selection import selected_ids
 from ..base import BaseHandler
-from ..services.bookmark_covers import wake_bookmark_cover_worker
+from ..services.bookmark_covers import lift_bookmark_lookup_pauses, wake_bookmark_cover_worker
 
 _CATALOG_SLOTS = threading.BoundedSemaphore(4)
 _CAPTURE_SLOTS = threading.BoundedSemaphore(2)
@@ -198,12 +198,16 @@ class WatchingRoutes(BaseHandler):
                 wake_bookmark_cover_worker()
                 self._send_json({"ok": True, **result})
             elif action == "retry_covers":
-                store.retry_covers(selected_ids(payload["ids"]) if "ids" in payload else None)
-                wake_bookmark_cover_worker(retry=True)
+                ids = selected_ids(payload["ids"]) if "ids" in payload else None
+                lift_bookmark_lookup_pauses()
+                store.retry_covers(ids)
+                wake_bookmark_cover_worker()
                 self._send_json({"ok": True})
             elif action == "retry_actresses":
-                store.retry_casts(selected_ids(payload["ids"]) if "ids" in payload else None)
-                wake_bookmark_cover_worker(retry=True, casts=True)
+                ids = selected_ids(payload["ids"]) if "ids" in payload else None
+                lift_bookmark_lookup_pauses(casts=True)
+                store.retry_casts(ids)
+                wake_bookmark_cover_worker()
                 self._send_json({"ok": True})
             else:
                 raise ValueError("收藏操作无效")

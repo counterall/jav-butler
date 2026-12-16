@@ -14,6 +14,7 @@ import sqlite3
 import threading
 import time
 from collections import OrderedDict
+from collections.abc import Iterable
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -320,18 +321,20 @@ def synchronize_lookups() -> None:
             _queue_cast(db, row["id"], lookup_code(row["kind"], row["url"], row["code"]), now)
 
 
-def _next_lookup(table: str, column: str, now: float) -> dict | None:
+def _next_lookup(table: str, column: str, now: float, except_ids: Iterable[str] = ()) -> dict | None:
     """The most recently saved bookmark that is due; ``queued_at`` identifies this lookup."""
     with connection() as db:
         row = db.execute(f"""SELECT b.*, q.{column}, q.attempts, q.updated_at AS queued_at FROM {table} q
             JOIN bookmarks b ON b.id = q.bookmark_id WHERE q.state = 'pending' AND q.next_at <= ?
-            ORDER BY q.attempts, b.created_at DESC LIMIT 1""", (now,)).fetchone()
+            AND q.bookmark_id NOT IN (SELECT value FROM json_each(?))
+            ORDER BY q.attempts, b.created_at DESC LIMIT 1""", (now, json.dumps(list(except_ids)))).fetchone()
     return dict(row) if row else None
 
 
-def _next_lookup_time(table: str) -> float | None:
+def _next_lookup_time(table: str, except_ids: Iterable[str] = ()) -> float | None:
     with connection() as db:
-        return db.execute(f"SELECT MIN(next_at) FROM {table} WHERE state = 'pending'").fetchone()[0]
+        return db.execute(f"""SELECT MIN(next_at) FROM {table} WHERE state = 'pending'
+            AND bookmark_id NOT IN (SELECT value FROM json_each(?))""", (json.dumps(list(except_ids)),)).fetchone()[0]
 
 
 def _finish_lookup(db: sqlite3.Connection, table: str, bookmark: dict, changes: str, *values: object) -> bool:
@@ -353,12 +356,20 @@ def _retry_lookups(table: str, ids: list[str] | None) -> None:
             db.executemany(f"{reset} WHERE bookmark_id=?", ((now, item) for item in ids))
 
 
-def next_cover(now: float) -> dict | None:
-    return _next_lookup("bookmark_covers", "source AS cover_source", now)
+def next_cover(now: float, except_ids: Iterable[str] = ()) -> dict | None:
+    """``except_ids`` are being worked on already."""
+    return _next_lookup("bookmark_covers", "source AS cover_source", now, except_ids)
 
 
-def next_cover_time() -> float | None:
-    return _next_lookup_time("bookmark_covers")
+def next_cover_time(except_ids: Iterable[str] = ()) -> float | None:
+    return _next_lookup_time("bookmark_covers", except_ids)
+
+
+def is_queued_cover(bookmark: dict) -> bool:
+    """Whether a result for this lookup would still be recorded."""
+    with connection() as db:
+        return db.execute("SELECT 1 FROM bookmark_covers WHERE bookmark_id=? AND state='pending' AND updated_at=?",
+                          (bookmark["id"], bookmark["queued_at"])).fetchone() is not None
 
 
 def store_cover(bookmark: dict, jpeg: bytes, *, source: str, cover: str) -> None:

@@ -226,10 +226,10 @@ def test_a_database_that_disappears_does_not_kill_the_worker(web, data_dir, monk
     web.gate.set()
     worker = covers.BookmarkCoverWorker()
     monkeypatch.setattr(covers, "_STORAGE_RETRY_SECONDS", 0.1)
-    monkeypatch.setattr(store, "next_cover", lambda now: (_ for _ in ()).throw(sqlite3.OperationalError("disk I/O error")))
+    monkeypatch.setattr(store, "next_cover", lambda *args: (_ for _ in ()).throw(sqlite3.OperationalError("disk I/O error")))
     worker.start()
     time.sleep(0.5)
-    assert worker._thread.is_alive()
+    assert all(thread.is_alive() for thread in worker._threads)
     assert worker.stop(timeout=5)
 
 

@@ -51,6 +51,7 @@ def web(tmp_path, monkeypatch):
     monkeypatch.setattr(covers, "javbus_names", lambda *args: [])
     monkeypatch.setattr(covers, "load_settings", lambda: state.settings)
     monkeypatch.setattr(covers, "_PAGE_INTERVAL", 0)
+    monkeypatch.setattr(covers, "_IMAGE_INTERVAL", 0)
     return state
 
 
@@ -150,7 +151,7 @@ def test_blocked_site_is_paused_for_all_its_bookmarks(web):
     assert len(web.requests) == 1
     assert {item["cover_state"] for item in store.list_bookmarks()} == {"waiting"}
     assert store.next_cover(time.time() + 1e9)["attempts"] == 0
-    worker.retry()
+    worker.lift_pauses()
     store.retry_covers()
     worker.process(store.next_cover(time.time()))
     assert len(web.requests) == 2

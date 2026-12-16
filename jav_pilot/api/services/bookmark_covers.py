@@ -14,14 +14,18 @@ def start_bookmark_cover_worker() -> None:
             state.BOOKMARK_COVERS = worker
 
 
-def wake_bookmark_cover_worker(*, retry: bool = False, casts: bool = False) -> None:
+def lift_bookmark_lookup_pauses(*, casts: bool = False) -> None:
+    """Call before queueing a retry, or a pause could put the retry off again."""
     with state.BOOKMARK_COVERS_LOCK:
         worker = state.BOOKMARK_COVERS
-    if worker is None:
-        return
-    if retry:
-        worker.retry(casts=casts)
-    else:
+    if worker is not None:
+        worker.lift_pauses(casts=casts)
+
+
+def wake_bookmark_cover_worker() -> None:
+    with state.BOOKMARK_COVERS_LOCK:
+        worker = state.BOOKMARK_COVERS
+    if worker is not None:
         worker.wake()
 
 
