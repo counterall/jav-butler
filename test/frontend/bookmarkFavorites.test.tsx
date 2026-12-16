@@ -19,7 +19,7 @@ File.prototype.text ??= function (this: File) {
 
 const bookmark = (id: string, change: Partial<Bookmark> = {}): Bookmark => ({
   id, kind: 'work', source: 'missav', url: `https://missav.ai/cn/abc-${id}`, code: `ABC-${id}`, title: `Title ${id}`, cover: '',
-  editions: [], created_at: 1, cover_source: '', cover_state: 'ready', cover_version: 5, ...change })
+  editions: [], created_at: 1, cover_source: '', cover_state: 'ready', cover_version: 5, actresses: [], cast_state: 'unknown', ...change })
 const works = `<A HREF="https://missav.ws/en/abc-500">ABC-500</A><A HREF="https://bank.example/private">Bank</A>`
 
 let items: Bookmark[]
@@ -29,6 +29,7 @@ let observers: ((entries: { isIntersecting: boolean }[]) => void)[]
 
 beforeEach(() => {
   items = []; calls = []; importFails = false; observers = []
+  localStorage.clear()
   HTMLDialogElement.prototype.showModal = function () { this.open = true }
   HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event('close')) }
   vi.stubGlobal('IntersectionObserver', class { constructor(callback: any) { observers.push(callback) } observe() {} disconnect() {} })

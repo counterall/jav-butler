@@ -195,7 +195,7 @@ def test_existing_database_is_upgraded_and_stays_usable_by_the_old_version(data_
     with sqlite3.connect(path) as db:
         db.execute("INSERT INTO bookmarks VALUES (?,?,?,?,?,?,?,?,?)", ("b" * 32, *row[1:]))
         db.execute("DELETE FROM bookmarks WHERE id=?", ("a" * 32,))
-    store.synchronize_covers()
+    store.synchronize_lookups()
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT bookmark_id FROM bookmark_covers").fetchall() == [("b" * 32,)]
 

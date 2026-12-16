@@ -60,6 +60,10 @@ def detail_url(source: str, origin: str, value: object) -> str:
     return raw
 
 
+def without_edition(slug: str) -> str:
+    return _EDITION_SUFFIX.sub("", slug)
+
+
 def identity(value: str) -> tuple[str, list[str]]:
     text = value.lower()
     editions = []
@@ -71,7 +75,7 @@ def identity(value: str) -> tuple[str, list[str]]:
         editions.append("无码")
     if re.search(r"english[-_ ]subtitle|英文字幕", text):
         editions.append("英文字幕")
-    matches = _CODE.findall(_EDITION_SUFFIX.sub("", value))
+    matches = _CODE.findall(without_edition(value))
     normalized = normalize_catalog_code(matches[0]) if matches else None
     return (normalized[0] if normalized else "", editions or ["原片"])
 
@@ -235,10 +239,20 @@ def _work_page(source: str, url: str) -> tuple[str, str, str, BeautifulSoup]:
     return origin, url, document, BeautifulSoup(document, "html.parser")
 
 
+def page_actresses(source: str, soup: BeautifulSoup) -> list[str]:
+    """Names as the page writes them. Menus link to actresses too, and actors have their own links."""
+    if source == "jable":
+        named = [(link, link.select_one("[title], [alt]")) for link in soup.select(".models a.model")]
+        return [str(link.get("title") or (inner and (inner.get("title") or inner.get("alt"))) or "") for link, inner in named]
+    if source == "missav":
+        return [link.get_text(" ", strip=True) for link in soup.select('.text-secondary a[href*="/actresses/"]')]
+    return []
+
+
 def page_metadata(source: str, url: str) -> dict:
     """The work page alone, without the recommendation requests of ``describe``."""
     origin, url, document, soup = _work_page(source, url)
-    return _page_metadata(source, origin, url, document, soup)
+    return {**_page_metadata(source, origin, url, document, soup), "actresses": page_actresses(source, soup)}
 
 
 def describe(source: str, url: str) -> dict:

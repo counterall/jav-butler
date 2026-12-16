@@ -1,4 +1,4 @@
-"""Lifecycle of the bookmark thumbnail worker."""
+"""Lifecycle of the worker that looks up bookmark thumbnails and actress names."""
 
 from __future__ import annotations
 
@@ -14,13 +14,13 @@ def start_bookmark_cover_worker() -> None:
             state.BOOKMARK_COVERS = worker
 
 
-def wake_bookmark_cover_worker(*, retry: bool = False) -> None:
+def wake_bookmark_cover_worker(*, retry: bool = False, casts: bool = False) -> None:
     with state.BOOKMARK_COVERS_LOCK:
         worker = state.BOOKMARK_COVERS
     if worker is None:
         return
     if retry:
-        worker.retry()
+        worker.retry(casts=casts)
     else:
         worker.wake()
 

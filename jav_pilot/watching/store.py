@@ -1,8 +1,8 @@
 """Small independent bookmark database; playback credentials never enter it.
 
-Thumbnails live in their own table of the same file: backups then always hold
-a bookmark together with its image, and older versions, which insert into
-``bookmarks`` by position, keep working after a downgrade.
+Thumbnails and actress names live in their own tables of the same file: backups
+then always hold a bookmark together with them, and older versions, which insert
+into ``bookmarks`` by position, keep working after a downgrade.
 """
 from __future__ import annotations
 
@@ -22,15 +22,16 @@ from ..config.paths import default_database_path
 from ..config.settings import load_settings
 from ..core.migrations import SQLiteMigration, migrate_sqlite, require_columns
 from .catalog import detail_url, sites
+from .casts import lookup_code
 from .site_urls import Unrecognized, bookmark_key, recognize, supported_hosts
 
 SCHEMA_COMPONENT = "bookmarks"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 MAX_BOOKMARKS = 5000
 MAX_IMPORT_ITEMS = 20_000
 _EXAMPLES_PER_GROUP = 20
 _PREVIEW_ITEMS = 200
-# Pending thumbnails due within this time are being worked on; later ones wait for a retry.
+# Pending lookups due within this time are being worked on; later ones wait for a retry.
 _ACTIVE_WINDOW_SECONDS = 60.0
 
 _PREPARED: set[Path] = set()
@@ -56,11 +57,24 @@ def _create_covers(db: sqlite3.Connection) -> None:
     db.execute("CREATE INDEX IF NOT EXISTS bookmark_covers_due ON bookmark_covers(state, next_at)")
 
 
+def _create_casts(db: sqlite3.Connection) -> None:
+    db.execute("""CREATE TABLE IF NOT EXISTS bookmark_casts (
+        bookmark_id TEXT PRIMARY KEY, lookup_code TEXT NOT NULL, names TEXT NOT NULL DEFAULT '[]',
+        state TEXT NOT NULL CHECK (state IN ('pending', 'ready', 'unknown')),
+        attempts INTEGER NOT NULL DEFAULT 0, next_at REAL NOT NULL DEFAULT 0,
+        updated_at REAL NOT NULL
+    )""")
+    db.execute("CREATE INDEX IF NOT EXISTS bookmark_casts_due ON bookmark_casts(state, next_at)")
+    db.execute("CREATE INDEX IF NOT EXISTS bookmark_casts_code ON bookmark_casts(lookup_code)")
+
+
 _MIGRATIONS = (
     SQLiteMigration(1, _create_bookmarks, lambda db: require_columns(
         db, "bookmarks", ("id", "kind", "url", "title", "code", "source", "cover", "editions", "created_at"))),
     SQLiteMigration(2, _create_covers, lambda db: require_columns(
         db, "bookmark_covers", ("bookmark_id", "source", "state", "attempts", "next_at", "updated_at", "jpeg"))),
+    SQLiteMigration(3, _create_casts, lambda db: require_columns(
+        db, "bookmark_casts", ("bookmark_id", "lookup_code", "names", "state", "attempts", "next_at", "updated_at"))),
 )
 
 
@@ -93,21 +107,30 @@ def connection(*, write: bool = False):
         db.close()
 
 
-def _cover_fields(row: sqlite3.Row, now: float) -> dict:
-    state = row["cover_state"] or "pending"
-    if state == "pending" and (row["cover_next_at"] or 0) > now + _ACTIVE_WINDOW_SECONDS:
-        state = "waiting"
+def _shown_state(state: str | None, next_at: float | None, now: float) -> str:
+    state = state or "pending"
+    return "waiting" if state == "pending" and (next_at or 0) > now + _ACTIVE_WINDOW_SECONDS else state
+
+
+def _lookup_fields(row: sqlite3.Row, now: float) -> dict:
     return {
         "cover_source": row["cover_source"] or "",
-        "cover_state": state,
+        "cover_state": _shown_state(row["cover_state"], row["cover_next_at"], now),
         # Changes with the image, so a browser never keeps showing an old one.
         "cover_version": int(row["cover_updated_at"] * 1000) if row["has_cover"] else 0,
+        "actresses": json.loads(row["cast_names"] or "[]"),
+        "cast_state": _shown_state(row["cast_state"], row["cast_next_at"], now),
     }
 
 
-_REVISION = "SELECT COALESCE(MAX(updated_at), 0) FROM bookmark_covers"
-_COVER_COLUMNS = """c.source AS cover_source, c.state AS cover_state, c.next_at AS cover_next_at,
-    c.updated_at AS cover_updated_at, c.jpeg IS NOT NULL AS has_cover"""
+# One statement, so both values belong to the same moment.
+_REVISION = """SELECT MAX((SELECT COALESCE(MAX(updated_at), 0) FROM bookmark_covers),
+    (SELECT COALESCE(MAX(updated_at), 0) FROM bookmark_casts))"""
+_LOOKUP_COLUMNS = """c.source AS cover_source, c.state AS cover_state, c.next_at AS cover_next_at,
+    c.updated_at AS cover_updated_at, c.jpeg IS NOT NULL AS has_cover,
+    k.names AS cast_names, k.state AS cast_state, k.next_at AS cast_next_at"""
+_LOOKUP_TABLES = """bookmarks b LEFT JOIN bookmark_covers c ON c.bookmark_id = b.id
+    LEFT JOIN bookmark_casts k ON k.bookmark_id = b.id"""
 
 
 def list_bookmarks() -> list[dict]:
@@ -115,15 +138,14 @@ def list_bookmarks() -> list[dict]:
 
 
 def bookmark_list() -> dict:
-    """Every bookmark, plus the revision from which ``cover_changes`` continues."""
+    """Every bookmark, plus the revision from which ``lookup_changes`` continues."""
     with connection() as db:
         revision = db.execute(_REVISION).fetchone()[0]
-        rows = db.execute(f"""SELECT b.*, {_COVER_COLUMNS} FROM bookmarks b
-            LEFT JOIN bookmark_covers c ON c.bookmark_id = b.id
+        rows = db.execute(f"""SELECT b.*, {_LOOKUP_COLUMNS} FROM {_LOOKUP_TABLES}
             ORDER BY b.created_at DESC LIMIT {MAX_BOOKMARKS}""").fetchall()
     now = time.time()
     items = [{**{key: row[key] for key in ("id", "kind", "url", "title", "code", "source", "cover", "created_at")},
-             "editions": json.loads(row["editions"]), **_cover_fields(row, now)} for row in rows]
+             "editions": json.loads(row["editions"]), **_lookup_fields(row, now)} for row in rows]
     return {"items": items, "revision": revision}
 
 
@@ -136,6 +158,14 @@ def _queue_cover(db: sqlite3.Connection, bookmark_id: str, source: str, now: flo
     db.execute("""INSERT INTO bookmark_covers (bookmark_id, source, state, updated_at) VALUES (?, ?, 'pending', ?)
         ON CONFLICT(bookmark_id) DO UPDATE SET source=excluded.source, state='pending',
         attempts=0, next_at=0, updated_at=excluded.updated_at""", (bookmark_id, source, now))
+
+
+def _queue_cast(db: sqlite3.Connection, bookmark_id: str, code: str, now: float) -> None:
+    """Look the names up, unless this was already done for the same code."""
+    db.execute("""INSERT INTO bookmark_casts (bookmark_id, lookup_code, state, updated_at) VALUES (?, ?, 'pending', ?)
+        ON CONFLICT(bookmark_id) DO UPDATE SET lookup_code=excluded.lookup_code, names='[]', state='pending',
+        attempts=0, next_at=0, updated_at=excluded.updated_at
+        WHERE lookup_code != excluded.lookup_code""", (bookmark_id, code, now))
 
 
 def save_bookmark(payload: dict) -> dict:
@@ -182,6 +212,7 @@ def save_bookmark(payload: dict) -> dict:
             (bookmark_id, kind, url, title, code, source, cover, json.dumps(editions), now))
         if previous is None or previous["cover"] != cover:
             _queue_cover(db, bookmark_id, cover_source, now)
+        _queue_cast(db, bookmark_id, lookup_code(kind, url, code), now)
     return {"id": bookmark_id}
 
 
@@ -193,6 +224,7 @@ def remove_bookmarks(ids: list[str]) -> None:
     with connection(write=True) as db:
         db.executemany("DELETE FROM bookmarks WHERE id=?", ((item,) for item in ids))
         db.executemany("DELETE FROM bookmark_covers WHERE bookmark_id=?", ((item,) for item in ids))
+        db.executemany("DELETE FROM bookmark_casts WHERE bookmark_id=?", ((item,) for item in ids))
 
 
 # --- Browser bookmark import ---
@@ -263,6 +295,7 @@ def import_bookmarks(items: object, *, dry_run: bool) -> dict:
                            (entry["id"], work.kind, work.url, work.title, work.code, work.source,
                             json.dumps(work.editions), _created_at(item.get("added_at"), now)))
                 _queue_cover(db, entry["id"], "", now)
+                _queue_cast(db, entry["id"], lookup_code(work.kind, work.url, work.code), now)
     return {
         "accepted": len(accepted),
         "items": accepted[:_PREVIEW_ITEMS],
@@ -271,67 +304,81 @@ def import_bookmarks(items: object, *, dry_run: bool) -> dict:
     }
 
 
-# --- Thumbnails ---
+# --- Background lookups: thumbnails and actress names ---
 
 
-def synchronize_covers() -> None:
-    """Queue bookmarks without a thumbnail record and drop records without a bookmark."""
+def synchronize_lookups() -> None:
+    """Queue what an older version saved, and drop what it left behind."""
     with connection(write=True) as db:
         now = time.time()
-        db.execute("DELETE FROM bookmark_covers WHERE bookmark_id NOT IN (SELECT id FROM bookmarks)")
+        for table in ("bookmark_covers", "bookmark_casts"):
+            db.execute(f"DELETE FROM {table} WHERE bookmark_id NOT IN (SELECT id FROM bookmarks)")
         db.execute("""INSERT INTO bookmark_covers (bookmark_id, source, state, updated_at)
             SELECT id, source, 'pending', ? FROM bookmarks
             WHERE id NOT IN (SELECT bookmark_id FROM bookmark_covers)""", (now,))
+        for row in db.execute("SELECT id, kind, url, code FROM bookmarks").fetchall():
+            _queue_cast(db, row["id"], lookup_code(row["kind"], row["url"], row["code"]), now)
 
 
-def next_cover(now: float) -> dict | None:
-    """The most recently saved bookmark whose thumbnail is due."""
+def _next_lookup(table: str, column: str, now: float) -> dict | None:
+    """The most recently saved bookmark that is due; ``queued_at`` identifies this lookup."""
     with connection() as db:
-        row = db.execute("""SELECT b.*, c.source AS cover_source, c.attempts,
-            c.updated_at AS cover_updated_at FROM bookmark_covers c
-            JOIN bookmarks b ON b.id = c.bookmark_id WHERE c.state = 'pending' AND c.next_at <= ?
-            ORDER BY c.attempts, b.created_at DESC LIMIT 1""", (now,)).fetchone()
+        row = db.execute(f"""SELECT b.*, q.{column}, q.attempts, q.updated_at AS queued_at FROM {table} q
+            JOIN bookmarks b ON b.id = q.bookmark_id WHERE q.state = 'pending' AND q.next_at <= ?
+            ORDER BY q.attempts, b.created_at DESC LIMIT 1""", (now,)).fetchone()
     return dict(row) if row else None
 
 
-def next_cover_time() -> float | None:
+def _next_lookup_time(table: str) -> float | None:
     with connection() as db:
-        return db.execute("SELECT MIN(next_at) FROM bookmark_covers WHERE state = 'pending'").fetchone()[0]
+        return db.execute(f"SELECT MIN(next_at) FROM {table} WHERE state = 'pending'").fetchone()[0]
 
 
-def _finish_cover(db: sqlite3.Connection, bookmark: dict, changes: str, *values: object) -> bool:
-    """Record a result of ``next_cover``, unless a retry, save or removal came in between."""
+def _finish_lookup(db: sqlite3.Connection, table: str, bookmark: dict, changes: str, *values: object) -> bool:
+    """Record a result, unless a retry, save or removal came in between."""
     return db.execute(
-        f"UPDATE bookmark_covers SET {changes}, updated_at=? WHERE bookmark_id=? AND state='pending' AND updated_at=?",
-        (*values, time.time(), bookmark["id"], bookmark["cover_updated_at"]),
+        f"UPDATE {table} SET {changes}, updated_at=? WHERE bookmark_id=? AND state='pending' AND updated_at=?",
+        (*values, time.time(), bookmark["id"], bookmark["queued_at"]),
     ).rowcount == 1
 
 
-def store_cover(bookmark: dict, jpeg: bytes, *, source: str, cover: str) -> None:
-    with connection(write=True) as db:
-        if _finish_cover(db, bookmark, "state='ready', jpeg=?, source=?, attempts=0, next_at=0", jpeg, source):
-            db.execute("UPDATE bookmarks SET cover=? WHERE id=?", (cover[:2048], bookmark["id"]))
-
-
-def defer_cover(bookmark: dict, *, next_at: float, attempts: int) -> None:
-    with connection(write=True) as db:
-        _finish_cover(db, bookmark, "next_at=?, attempts=?", next_at, attempts)
-
-
-def fail_cover(bookmark: dict) -> None:
-    with connection(write=True) as db:
-        _finish_cover(db, bookmark, "state='failed'")
-
-
-def retry_covers(ids: list[str] | None = None) -> None:
-    """Fetch again now: the given bookmarks, or everything that has not succeeded."""
-    reset = "UPDATE bookmark_covers SET state='pending', attempts=0, next_at=0, updated_at=?"
+def _retry_lookups(table: str, ids: list[str] | None) -> None:
+    """Look up again now: the given bookmarks, or everything that has not succeeded."""
+    reset = f"UPDATE {table} SET state='pending', attempts=0, next_at=0, updated_at=?"
     with connection(write=True) as db:
         now = time.time()
         if ids is None:
             db.execute(f"{reset} WHERE state != 'ready'", (now,))
         else:
             db.executemany(f"{reset} WHERE bookmark_id=?", ((now, item) for item in ids))
+
+
+def next_cover(now: float) -> dict | None:
+    return _next_lookup("bookmark_covers", "source AS cover_source", now)
+
+
+def next_cover_time() -> float | None:
+    return _next_lookup_time("bookmark_covers")
+
+
+def store_cover(bookmark: dict, jpeg: bytes, *, source: str, cover: str) -> None:
+    with connection(write=True) as db:
+        if _finish_lookup(db, "bookmark_covers", bookmark, "state='ready', jpeg=?, source=?, attempts=0, next_at=0", jpeg, source):
+            db.execute("UPDATE bookmarks SET cover=? WHERE id=?", (cover[:2048], bookmark["id"]))
+
+
+def defer_cover(bookmark: dict, *, next_at: float, attempts: int) -> None:
+    with connection(write=True) as db:
+        _finish_lookup(db, "bookmark_covers", bookmark, "next_at=?, attempts=?", next_at, attempts)
+
+
+def fail_cover(bookmark: dict) -> None:
+    with connection(write=True) as db:
+        _finish_lookup(db, "bookmark_covers", bookmark, "state='failed'")
+
+
+def retry_covers(ids: list[str] | None = None) -> None:
+    _retry_lookups("bookmark_covers", ids)
 
 
 def cover_image(bookmark_id: str) -> bytes | None:
@@ -342,11 +389,48 @@ def cover_image(bookmark_id: str) -> bytes | None:
     return row["jpeg"] if row else None
 
 
-def cover_changes(since: float) -> dict:
-    """Thumbnails changed after ``since``."""
+def next_cast(now: float) -> dict | None:
+    return _next_lookup("bookmark_casts", "lookup_code", now)
+
+
+def next_cast_time() -> float | None:
+    return _next_lookup_time("bookmark_casts")
+
+
+def known_cast(code: str) -> list[str]:
+    """Names already found for another bookmark of the same work."""
+    if not code:
+        return []
+    with connection() as db:
+        row = db.execute("SELECT names FROM bookmark_casts WHERE lookup_code=? AND state='ready' LIMIT 1", (code,)).fetchone()
+    return json.loads(row["names"]) if row else []
+
+
+def store_cast(bookmark: dict, names: list[str]) -> None:
+    with connection(write=True) as db:
+        _finish_lookup(db, "bookmark_casts", bookmark, "state='ready', names=?, attempts=0, next_at=0",
+                       json.dumps(names, ensure_ascii=False))
+
+
+def defer_cast(bookmark: dict, *, next_at: float, attempts: int) -> None:
+    with connection(write=True) as db:
+        _finish_lookup(db, "bookmark_casts", bookmark, "next_at=?, attempts=?", next_at, attempts)
+
+
+def fail_cast(bookmark: dict) -> None:
+    with connection(write=True) as db:
+        _finish_lookup(db, "bookmark_casts", bookmark, "state='unknown'")
+
+
+def retry_casts(ids: list[str] | None = None) -> None:
+    _retry_lookups("bookmark_casts", ids)
+
+
+def lookup_changes(since: float) -> dict:
+    """Thumbnails and names changed after ``since``; every item carries both."""
     now = time.time()
     with connection() as db:
         revision = db.execute(_REVISION).fetchone()[0]
-        rows = db.execute(f"""SELECT b.id, b.cover, {_COVER_COLUMNS} FROM bookmark_covers c
-            JOIN bookmarks b ON b.id = c.bookmark_id WHERE c.updated_at > ?""", (since,)).fetchall()
-    return {"revision": revision, "items": [{"id": row["id"], "cover": row["cover"], **_cover_fields(row, now)} for row in rows]}
+        rows = db.execute(f"""SELECT b.id, b.cover, {_LOOKUP_COLUMNS} FROM {_LOOKUP_TABLES}
+            WHERE c.updated_at > ? OR k.updated_at > ?""", (since, since)).fetchall()
+    return {"revision": revision, "items": [{"id": row["id"], "cover": row["cover"], **_lookup_fields(row, now)} for row in rows]}

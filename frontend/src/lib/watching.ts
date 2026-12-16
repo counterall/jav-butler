@@ -18,8 +18,10 @@ export interface WatchEntry {
 }
 export type BookmarkKind = 'detail' | 'work' | 'playback'
 export type CoverState = 'pending' | 'waiting' | 'ready' | 'failed'
-export interface BookmarkCover { id: string; cover: string; cover_source: string; cover_state: CoverState; cover_version: number }
-export interface Bookmark extends WatchEntry, BookmarkCover { kind: BookmarkKind; created_at: number; cover_source: string }
+export type CastState = 'pending' | 'waiting' | 'ready' | 'unknown'
+/** What the server finds out about a favorite in the background. */
+export interface BookmarkLookup { id: string; cover: string; cover_source: string; cover_state: CoverState; cover_version: number; actresses: string[]; cast_state: CastState }
+export interface Bookmark extends WatchEntry, BookmarkLookup { kind: BookmarkKind; created_at: number; cover_source: string }
 export interface BookmarkList { items: Bookmark[]; revision: number }
 export interface BookmarkImportRules { hosts: string[]; max_items: number }
 export interface BookmarkImportItem { url: string; title: string; added_at: number | null }
@@ -69,7 +71,7 @@ export function bookmarkCoverUrl(item: Bookmark): string {
   return item.cover_state !== 'failed' && source && item.cover ? coverImageUrl(source, item.cover) : ''
 }
 
-export function mergeCovers(list: BookmarkList, changes: { items: BookmarkCover[]; revision: number }): BookmarkList {
+export function mergeLookups(list: BookmarkList, changes: { items: BookmarkLookup[]; revision: number }): BookmarkList {
   const changed = new Map(changes.items.map(item => [item.id, item]))
   return { revision: Math.max(list.revision, changes.revision), items: list.items.map(item => changed.has(item.id) ? { ...item, ...changed.get(item.id) } : item) }
 }
@@ -90,8 +92,9 @@ export const watching = {
   }),
   close: (session: string) => requestJson('/api/watch/close', { method: 'POST', body: JSON.stringify({ session }) }),
   bookmarks: () => requestJson<BookmarkList>('/api/bookmarks'),
-  coverChanges: (since: number, signal?: AbortSignal) => requestJson<{ items: BookmarkCover[]; revision: number }>(`/api/bookmarks/cover-status?since=${since}`, { signal }),
+  lookupChanges: (since: number, signal?: AbortSignal) => requestJson<{ items: BookmarkLookup[]; revision: number }>(`/api/bookmarks/cover-status?since=${since}`, { signal }),
   retryCovers: (ids?: string[]) => requestJson('/api/bookmarks/action', { method: 'POST', body: JSON.stringify({ action: 'retry_covers', ids }) }),
+  retryActresses: () => requestJson('/api/bookmarks/action', { method: 'POST', body: JSON.stringify({ action: 'retry_actresses' }) }),
   importRules: () => requestJson<BookmarkImportRules>('/api/bookmarks/import'),
   importBookmarks: (items: BookmarkImportItem[], dryRun: boolean) => requestJson<BookmarkImportResult>('/api/bookmarks/import', {
     method: 'POST', body: JSON.stringify({ items, dry_run: dryRun }), timeoutMs: 120_000,

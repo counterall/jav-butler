@@ -167,7 +167,8 @@ SCHEMA_COMPONENTS = (
         SUBTITLE_SCHEMA_VERSION,
         False,
     ),
-    # Older versions ignore the thumbnail table and leave bookmarks unchanged.
+    # Releases without thumbnails do not check this version: they ignore the added
+    # tables and leave bookmarks unchanged.
     SchemaComponent(
         BOOKMARK_SCHEMA_COMPONENT,
         "sqlite",

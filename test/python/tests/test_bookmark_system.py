@@ -62,13 +62,26 @@ def free_port():
         return sock.getsockname()[1]
 
 
+OFFLINE = """import socket
+resolve = socket.getaddrinfo
+def local_only(host, *args, **kwargs):
+    if host not in (None, "", "localhost", "127.0.0.1", "0.0.0.0"):
+        raise socket.gaierror("no network in tests")
+    return resolve(host, *args, **kwargs)
+socket.getaddrinfo = local_only
+"""
+
+
 class Server:
     def __init__(self, data, **env):
         self.port = free_port()
-        # No network: nothing here may ever reach a real site.
+        # Nothing here may ever reach a real site.
+        offline = Path(data).parent / "offline"
+        offline.mkdir(exist_ok=True)
+        (offline / "sitecustomize.py").write_text(OFFLINE)
         values = {**os.environ, "JAV_PILOT_DATA_DIR": str(data), "JAV_PILOT_AUTH_ENABLED": "0",
                   "JAV_PILOT_WEB_DOWNLOAD_ENABLED": "0", "JAV_PILOT_STATIC_DIR": str(ROOT / "frontend" / "dist"),
-                  "PYTHONPATH": str(ROOT), **env}
+                  "PYTHONPATH": f"{offline}{os.pathsep}{ROOT}", **env}
         self.process = subprocess.Popen([sys.executable, "-m", "jav_pilot.cli", "serve", "--port", str(self.port)],
                                         env=values, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         deadline = time.monotonic() + 30
@@ -133,7 +146,7 @@ def test_real_server_upgrades_a_legacy_database_imports_and_stops_cleanly(data_d
     assert code == 0 and seconds < 15, output
     assert "Traceback" not in output
     with sqlite3.connect(data_dir / "bookmarks.sqlite3") as db:
-        assert db.execute("SELECT MAX(version) FROM schema_migrations WHERE component='bookmarks'").fetchone() == (2,)
+        assert db.execute("SELECT MAX(version) FROM schema_migrations WHERE component='bookmarks'").fetchone() == (3,)
 
 
 def test_maintenance_mode_serves_bookmarks_without_starting_the_worker(data_dir):
@@ -179,6 +192,7 @@ def web(data_dir, monkeypatch):
 
     monkeypatch.setattr(covers, "fetch_cover", fetch_cover)
     monkeypatch.setattr(covers, "load_settings", lambda: state.settings)
+    monkeypatch.setattr(covers, "javbus_names", lambda *args: ["佐藤花子"])
     monkeypatch.setattr(covers, "_PAGE_INTERVAL", 0)
     return state
 
@@ -262,6 +276,28 @@ def test_backup_create_verify_restore_keeps_bookmarks_and_thumbnails(data_dir, w
     assert after[before["id"]]["cover_version"] == before["cover_version"]
 
 
+def test_backup_restore_keeps_names_and_a_downgrade_that_added_rows_is_queued_again(data_dir, tmp_path):
+    store.save_bookmark(JABLE)
+    store.store_cast(store.next_cast(time.time() + 1e9), ["佐藤花子", "鈴木桃"])
+    make_app_root(tmp_path, data_dir)
+    backup = create_backup(tmp_path, tmp_path / "backups", revision="2" * 40)
+    verify_backup(backup)
+    (data_dir / "bookmarks.sqlite3").write_bytes(b"garbage")
+    for suffix in ("-wal", "-shm"):
+        (data_dir / f"bookmarks.sqlite3{suffix}").unlink(missing_ok=True)
+    restore_backup(backup, tmp_path, dry_run=False)
+    store._PREPARED.clear()
+    assert [(item["cast_state"], item["actresses"]) for item in store.list_bookmarks()] == [("ready", ["佐藤花子", "鈴木桃"])]
+    # An older release saves by position and knows nothing of names; the newer one then queues them.
+    with sqlite3.connect(data_dir / "bookmarks.sqlite3") as db:
+        db.execute("INSERT INTO bookmarks VALUES (?,?,?,?,?,?,?,?,?)", (
+            "f" * 32, "detail", "/works/code%3AOLD009?code=OLD-009", "Saved by the old release", "OLD-009", "", "", "[]", 5.0))
+    store.synchronize_lookups()
+    added = {item["code"]: item for item in store.list_bookmarks()}["OLD-009"]
+    assert (added["cast_state"], added["actresses"]) == ("pending", [])
+    assert store.lookup_changes(0)["items"] and all("actresses" in item for item in store.lookup_changes(0)["items"])
+
+
 def test_backup_of_a_legacy_bookmark_database_restores_and_upgrades(data_dir, tmp_path):
     legacy_database(data_dir, rows=2)
     make_app_root(tmp_path, data_dir)
@@ -290,9 +326,10 @@ def test_five_thousand_bookmarks_list_and_import_quickly(data_dir):
     assert again["accepted"] == 0
     assert {group["reason"]: group["count"] for group in again["skipped"]} == {"already_saved": 5000, "limit_reached": 1}
     # The queue of thumbnails holds one record per bookmark and is processed one at a time.
-    store.synchronize_covers()
+    store.synchronize_lookups()
     with sqlite3.connect(data_dir / "bookmarks.sqlite3") as db:
         assert db.execute("SELECT COUNT(*) FROM bookmark_covers").fetchone() == (5000,)
+        assert db.execute("SELECT COUNT(*) FROM bookmark_casts").fetchone() == (5000,)
 
 
 def test_twenty_thousand_links_fit_the_request_limit_of_the_route(data_dir):
@@ -361,7 +398,8 @@ def test_describe_matches_the_version_before_the_refactor(source, tmp_path, monk
     assert isinstance(results[0], dict), results[0]
     if isinstance(results[0], dict):
         assert results[0]["code"] == "ABC-123"
-        assert catalog.page_metadata(source, url) == {key: results[1][key] for key in ("title", "code", "editions", "cover")}
+        assert catalog.page_metadata(source, url) == {
+                **{key: results[1][key] for key in ("title", "code", "editions", "cover")}, "actresses": []}
 
 
 def test_cover_proxy_route_and_bookmark_ids_are_unchanged(data_dir):

@@ -20,7 +20,15 @@ def bookmarks(count):
              "url": f"/works/code%3AABC-{index}?code=ABC-{index}" if index % 3 == 1 else f"https://fs1.app/videos/abc-{index}/",
              "title": f"Made-up title number {index}", "code": f"ABC-{index}", "cover": "", "editions": [],
              "created_at": 1_700_000_000 - index, "cover_source": "", "cover_state": STATES[index % 4],
-             "cover_version": 1 if index % 4 == 0 else 0} for index in range(count)]
+             "cover_version": 1 if index % 4 == 0 else 0, "actresses": names(index),
+             "cast_state": "ready" if names(index) else ("unknown", "pending")[index % 2]} for index in range(count)]
+
+
+def names(index):
+    """A few actresses with many favorites, some with one, and favorites without names."""
+    if index % 10 < 6:
+        return [f"佐藤花子{index % 7}", "鈴木桃"][:1 + (index % 5 == 0)]
+    return [f"一人{index}"] if index % 10 == 6 else []
 
 
 def mock_bookmarks(page, count):
@@ -133,7 +141,7 @@ def test_watch_page_scrolls_on_and_saves_and_removes_a_bookmark(browser_name):
                 if body["action"] == "save":
                     saved.append({"id": "a" * 32, "kind": body["kind"], "url": body["url"], "title": body["title"], "code": body["code"],
                                   "source": body["source"], "cover": "", "editions": [], "created_at": 1, "cover_source": "",
-                                  "cover_state": "pending", "cover_version": 0})
+                                  "cover_state": "pending", "cover_version": 0, "actresses": [], "cast_state": "pending"})
                 else:
                     saved.clear()
                 return route.fulfill(content_type="application/json", body='{"ok": true, "id": "' + "a" * 32 + '"}')
@@ -163,4 +171,62 @@ def test_watch_page_scrolls_on_and_saves_and_removes_a_bookmark(browser_name):
         card.get_by_role("button", name="Saved").click()
         expect(card.get_by_role("button", name="Save site work")).to_be_visible()
         assert saved == []
+        browser.close()
+
+
+@pytest.mark.parametrize("browser_name", BROWSERS)
+def test_grid_and_groups_fit_every_screen_and_language(browser_name):
+    with sync_playwright() as playwright:
+        browser = getattr(playwright, browser_name).launch()
+        for locale, width, scheme in (("en", 1280, "light"), ("en", 1280, "dark"), ("ru", 390, "light"), ("ar", 390, "light"), ("fr", 768, "light")):
+            context = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=scheme)
+            context.add_init_script(f"""localStorage.setItem('jav-pilot-locale', '{locale}');
+                localStorage.setItem('jav-pilot-favorites-view', '{{"layout":"grid","grouped":true}}')""")
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            mock_bookmarks(page, 5000)
+            page.goto(os.environ["JAV_PILOT_E2E_BASE_URL"] + "/favorites")
+            cards = page.locator("article.watch-card")
+            expect(cards.first).to_be_visible(timeout=15000)
+            assert cards.count() == 60
+            # The card hides what does not fit, so every button is measured by itself.
+            assert page.evaluate("""[...document.querySelectorAll('.watch-card, .watch-card-actions > *, .favorite-view > *')]
+                .filter(node => node.scrollWidth > node.clientWidth + 2).map(node => node.className + node.textContent.slice(0, 40))""") == []
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            heights = page.evaluate("[...document.querySelectorAll('.watch-card-cover')].map(node => node.offsetWidth / node.offsetHeight)")
+            assert all(1.7 < ratio < 1.85 for ratio in heights), heights[:5]
+            page.screenshot(path=SHOTS / f"{browser_name}-grid-grouped-{locale}-{width}-{scheme}.png")
+            assert not errors, errors
+            context.close()
+        browser.close()
+
+
+@pytest.mark.parametrize("browser_name", BROWSERS)
+def test_actress_filter_by_keyboard_survives_going_back(browser_name):
+    with sync_playwright() as playwright:
+        browser = getattr(playwright, browser_name).launch()
+        page = browser.new_page(locale="en-US", viewport={"width": 1280, "height": 900})
+        mock_bookmarks(page, 200)
+        page.goto(os.environ["JAV_PILOT_E2E_BASE_URL"] + "/favorites")
+        toggle = page.get_by_role("button", name="Group by actress")
+        toggle.focus()
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("region", name="鈴木桃")).to_be_visible()
+        page.screenshot(path=SHOTS / f"{browser_name}-list-grouped.png")
+        name = page.get_by_role("button", name="Show only 鈴木桃").first
+        name.focus()
+        page.keyboard.press("Enter")
+        clear = page.get_by_role("button", name="Show all actresses")
+        expect(clear).to_be_focused()
+        expect(page.get_by_role("region")).to_have_count(0)
+        page.screenshot(path=SHOTS / f"{browser_name}-one-actress.png")
+        page.locator("article.watch-entry h3 a").first.click()
+        expect(page.locator("article.watch-entry")).to_have_count(0)
+        page.go_back()
+        expect(page.get_by_role("combobox", name="Actress")).to_have_value("鈴木桃", timeout=15000)
+        clear.focus()
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("combobox", name="Actress")).to_be_focused()
+        expect(page.get_by_role("region", name="鈴木桃")).to_be_visible()
         browser.close()
