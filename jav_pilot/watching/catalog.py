@@ -203,12 +203,8 @@ def capture(source: str, url: str) -> ProviderManifest:
     return ProviderManifest(source, manifest, headers, url)
 
 
-def describe(source: str, url: str) -> dict:
-    site = enabled_site(source)
-    origin = site["base_url"]
-    url = detail_url(source, origin, url)
-    document = _bounded_page(_session(), url, 40, allowed_hosts={urlsplit(origin).hostname})
-    soup = BeautifulSoup(document, "html.parser")
+def _page_metadata(source: str, origin: str, url: str, document: str, soup: BeautifulSoup) -> dict:
+    """Title, code, editions and cover of a work page."""
     meta = soup.select_one('meta[property="og:title"]')
     heading = soup.select_one(".video-info h4, .archive-title h1, h1")
     title = str((meta.get("content") if meta else heading.get_text(" ", strip=True) if heading else "") or "")[:500]
@@ -227,6 +223,27 @@ def describe(source: str, url: str) -> dict:
             cover = urljoin(origin, str(image.get("data-original") or image.get("data-src") or image.get("src") or ""))
     labels = " ".join(item.get_text(" ", strip=True) for item in soup.select(".post-meta .cats, .video-info .tags"))
     code, editions = identity(urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1] + " " + title + " " + labels)
+    return {"title": title, "code": code, "editions": editions,
+            "cover": cover if urlsplit(cover).scheme == "https" else ""}
+
+
+def _work_page(source: str, url: str) -> tuple[str, str, str, BeautifulSoup]:
+    site = enabled_site(source)
+    origin = site["base_url"]
+    url = detail_url(source, origin, url)
+    document = _bounded_page(_session(), url, 40, allowed_hosts={urlsplit(origin).hostname})
+    return origin, url, document, BeautifulSoup(document, "html.parser")
+
+
+def page_metadata(source: str, url: str) -> dict:
+    """The work page alone, without the recommendation requests of ``describe``."""
+    origin, url, document, soup = _work_page(source, url)
+    return _page_metadata(source, origin, url, document, soup)
+
+
+def describe(source: str, url: str) -> dict:
+    origin, url, document, soup = _work_page(source, url)
+    metadata = _page_metadata(source, origin, url, document, soup)
     description = soup.select_one(".video-info .desc, .watch__desc-text, .video-description")
     try:
         recommendations = [entry for entry in parse_catalog(source, origin, document)["items"] if entry["url"].rstrip('/') != url.rstrip('/')]
@@ -235,9 +252,8 @@ def describe(source: str, url: str) -> dict:
     if source == "av123":
         from .av123 import related
         recommendations = related(document, url) or recommendations
-    return {"source": source, "url": url, "title": title, "code": code,
+    return {"source": source, "url": url, **metadata,
             "recommendations": recommendations,
-            "cover": cover if urlsplit(cover).scheme == "https" else "", "editions": editions,
             "description": description.get_text(" ", strip=True)[:3000] if description else ""}
 
 

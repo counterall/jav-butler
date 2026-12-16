@@ -11,11 +11,14 @@
 .watch-section-heading h2 { margin: 0; font-size: 17px; }
 .watch-inline-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .watch-help { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.watch-cover-progress { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; color: var(--ink-soft); font-size: 13px; }
 .watch-entry-list { border: 1px solid var(--border); border-radius: var(--radius-surface); background: var(--surface); overflow: hidden; }
 .watch-entry { display: grid; grid-template-columns: 144px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 16px; border-bottom: 1px solid var(--border); }
 .watch-entry:last-child { border-bottom: 0; }
 .watch-entry-cover { display: block; aspect-ratio: 16 / 10; overflow: hidden; background: var(--surface-muted); border-radius: var(--radius-control); }
 .watch-entry-cover img, .watch-work-cover img { width: 100%; height: 100%; object-fit: cover; }
+.watch-entry-cover .stable-image-placeholder { height: 100%; min-height: 0; }
+.watch-entry-cover:has(.stable-image-placeholder) { text-decoration: none; }
 .watch-entry-body { min-width: 0; }
 .watch-entry h3 { margin: 7px 0 5px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
 .watch-entry h3 a { color: var(--ink); text-decoration: none; }

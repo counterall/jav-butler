@@ -33,7 +33,7 @@ npm --prefix frontend run dev
 
 站点改版时：
 
-1. 保存最小、脱敏且有使用权限的 HTML 或响应样本，放在被 Git 忽略的 `test/` 中。
+1. 保存最小、脱敏且有使用权限的 HTML 或响应样本，放在 `test/` 中（默认被 Git 忽略，不要加入白名单）。
 2. 区分域名变化、模板变化、DOM 变化、人机验证、地区限制和媒体主机变化。
 3. 域名和模板问题优先修改站点设置；DOM 问题修改对应的解析阶段。
 4. 保留空结果与失败的区别，确认一个来源失败时其他来源的结果仍可展示。
@@ -53,7 +53,7 @@ python tools/frontend_budget.py frontend/dist
 python tools/i18n_catalog.py check
 ```
 
-测试和测试资产放在仓库根目录的 `test/`，该目录被 Git 忽略，不随源码发布。已有测试集时：
+测试和测试资产放在仓库根目录的 `test/`，默认被 Git 忽略，只有 `.gitignore` 中按文件名列出、仅使用虚构数据的测试会提交；源码包不含该目录。运行方式：
 
 ```bash
 python -m pytest -q test/python/tests/<相关测试文件>

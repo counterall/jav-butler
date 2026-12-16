@@ -1,5 +1,6 @@
-import { requestJson } from './api'
+import { coverImageUrl, requestJson } from './api'
 import { t } from './i18n'
+import { codeKey } from './localPlayback'
 
 export interface WatchSite { id: string; name: string; enabled: boolean; base_url: string }
 export interface WatchEntry {
@@ -8,13 +9,27 @@ export interface WatchEntry {
   code: string
   title: string
   cover: string
+  /** Site that serves the cover, when it is not the entry's own source. */
+  cover_source?: string
   preview?: string
   editions: string[]
   description?: string
   recommendations?: WatchEntry[]
 }
 export type BookmarkKind = 'detail' | 'work' | 'playback'
-export interface Bookmark extends WatchEntry { id: string; kind: BookmarkKind; created_at: number }
+export type CoverState = 'pending' | 'waiting' | 'ready' | 'failed'
+export interface BookmarkCover { id: string; cover: string; cover_source: string; cover_state: CoverState; cover_version: number }
+export interface Bookmark extends WatchEntry, BookmarkCover { kind: BookmarkKind; created_at: number; cover_source: string }
+export interface BookmarkList { items: Bookmark[]; revision: number }
+export interface BookmarkImportRules { hosts: string[]; max_items: number }
+export interface BookmarkImportItem { url: string; title: string; added_at: number | null }
+export interface SkippedBookmarks { reason: string; host: string; count: number; examples: { title: string; url: string }[] }
+export interface BookmarkImportResult {
+  accepted: number
+  ids: string[]
+  items: { id: string; kind: BookmarkKind; site: string; code: string; title: string }[]
+  skipped: SkippedBookmarks[]
+}
 export interface Playback { session: string; media_url: string; media_kind: string; height: number | null; expires_in: number }
 export interface WatchCatalog { items: WatchEntry[]; has_more: boolean; source: string; page: number }
 
@@ -32,6 +47,33 @@ export function watchHref(entry: Pick<WatchEntry, 'source' | 'url'>, play = fals
   return `${play ? '/player' : '/watch'}?${params}`
 }
 
+/**
+ * Identity of the work behind a bookmark. The same work has several addresses
+ * (language and mirror prefixes, search parameters), so URLs are not compared.
+ * `bookmark_key` in the backend follows the same rules.
+ */
+export function bookmarkKey(entry: Pick<WatchEntry, 'source' | 'url' | 'code'>, kind: BookmarkKind): string {
+  const slug = entry.url.split(/[?#]/, 1)[0].replace(/\/+$/, '').split('/').pop() ?? ''
+  if (kind !== 'detail') return `${entry.source}:${slug.toLowerCase()}`
+  let work = slug
+  try { work = decodeURIComponent(slug) } catch { /* not percent-encoded */ }
+  // An unknown code is shown as a text without digits, which identifies nothing.
+  const code = [entry.code, work.startsWith('code:') ? work.slice(5) : ''].find(value => /\d/.test(value) && /[a-z]/i.test(value))
+  return code ? codeKey(code) : work
+}
+
+/** The stored thumbnail, or the site's own image until it has been fetched. */
+export function bookmarkCoverUrl(item: Bookmark): string {
+  if (item.cover_version) return `/api/bookmarks/cover?id=${item.id}&v=${item.cover_version}`
+  const source = item.cover_source || item.source
+  return item.cover_state !== 'failed' && source && item.cover ? coverImageUrl(source, item.cover) : ''
+}
+
+export function mergeCovers(list: BookmarkList, changes: { items: BookmarkCover[]; revision: number }): BookmarkList {
+  const changed = new Map(changes.items.map(item => [item.id, item]))
+  return { revision: Math.max(list.revision, changes.revision), items: list.items.map(item => changed.has(item.id) ? { ...item, ...changed.get(item.id) } : item) }
+}
+
 export const watching = {
   recommendations: (source: string, url: string, signal?: AbortSignal) => requestJson<{items: WatchEntry[]}>(
     `/api/watch/recommendations?${new URLSearchParams({ source, url })}`, { signal, timeoutMs: 45_000 },
@@ -47,7 +89,13 @@ export const watching = {
     method: 'POST', body: JSON.stringify({ source: entry.source, url: entry.url }), timeoutMs: 85_000, signal,
   }),
   close: (session: string) => requestJson('/api/watch/close', { method: 'POST', body: JSON.stringify({ session }) }),
-  bookmarks: () => requestJson<{ items: Bookmark[] }>('/api/bookmarks'),
+  bookmarks: () => requestJson<BookmarkList>('/api/bookmarks'),
+  coverChanges: (since: number, signal?: AbortSignal) => requestJson<{ items: BookmarkCover[]; revision: number }>(`/api/bookmarks/cover-status?since=${since}`, { signal }),
+  retryCovers: (ids?: string[]) => requestJson('/api/bookmarks/action', { method: 'POST', body: JSON.stringify({ action: 'retry_covers', ids }) }),
+  importRules: () => requestJson<BookmarkImportRules>('/api/bookmarks/import'),
+  importBookmarks: (items: BookmarkImportItem[], dryRun: boolean) => requestJson<BookmarkImportResult>('/api/bookmarks/import', {
+    method: 'POST', body: JSON.stringify({ items, dry_run: dryRun }), timeoutMs: 120_000,
+  }),
   save: (entry: WatchEntry, kind: BookmarkKind) => requestJson<{ id: string }>('/api/bookmarks/action', {
     method: 'POST', body: JSON.stringify({ ...entry, kind, action: 'save' }),
   }),

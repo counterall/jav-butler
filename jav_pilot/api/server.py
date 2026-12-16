@@ -39,6 +39,10 @@ from ..web_download.config import WebDownloadConfig
 from ..web_download.errors import WebDownloadError
 from . import state
 from .handler import JavPilotHandler
+from .services.bookmark_covers import (
+    start_bookmark_cover_worker,
+    stop_bookmark_cover_worker,
+)
 from .services.detail_prefetch import (
     detail_prefetch_manager,
     shutdown_detail_prefetch_manager,
@@ -256,6 +260,7 @@ def run_server(host: str, port: int) -> None:
             "media_library": shutdown_media_library_manager,
             "media_metadata": shutdown_media_metadata_manager,
             "subtitles": shutdown_subtitle_manager,
+            "bookmark_covers": stop_bookmark_cover_worker,
             "magnet_selections": state.MAGNET_SELECTIONS.shutdown,
             "magnet_probes": state.MAGNET_PROBES.shutdown,
         }
@@ -431,6 +436,7 @@ def _start_background_services(organizer_stop: threading.Event) -> threading.Thr
             error_code="worker_unavailable",
         )
     start_history_retention_scheduler()
+    start_bookmark_cover_worker()
     organizer_worker.start()
     state.COMPLETED_ORGANIZER_WORKER = organizer_worker
     # Returns at once unless the bundled Jackett is configured.

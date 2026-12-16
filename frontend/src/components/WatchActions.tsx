@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bookmark as BookmarkIcon, Check, Play } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
-import { bookmarkActionLabels, watching, type BookmarkKind, type WatchEntry } from '../lib/watching'
+import { bookmarkActionLabels, bookmarkKey, watching, type BookmarkKind, type WatchEntry } from '../lib/watching'
 import { t } from '../lib/i18n'
 import { useToast } from './ToastProvider'
 import { Button } from './ui'
@@ -44,7 +44,7 @@ export function BookmarkButton({ entry, kind }: { entry: WatchEntry; kind: Bookm
   const client = useQueryClient()
   const toast = useToast()
   const bookmarks = useQuery({ queryKey: ['bookmarks'], queryFn: watching.bookmarks, staleTime: 30_000 })
-  const saved = bookmarks.data?.items.find(item => item.kind === kind && item.url === entry.url && item.source === entry.source)
+  const saved = bookmarks.data?.items.find(item => item.kind === kind && bookmarkKey(item, kind) === bookmarkKey(entry, kind))
   const mutation = useMutation({
     mutationFn: () => saved ? watching.remove(saved.id) : watching.save(entry, kind),
     onSuccess: () => {
