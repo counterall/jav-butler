@@ -1,6 +1,7 @@
 """Authenticated application browsing, bookmarks and same-origin playback."""
 from __future__ import annotations
 
+import math
 import sqlite3
 import threading
 from http import HTTPStatus
@@ -11,12 +12,16 @@ from ...watching.previews import fetch_preview
 from ...net.http_client import FetchError
 from ...web_download.media import SafeMediaError
 from ...web_download.providers import WebDownloadProviderError
+from ...core.migrations import MigrationError
 from ...core.selection import selected_ids
 from ..base import BaseHandler
+from ..services.bookmark_covers import wake_bookmark_cover_worker
 
 _CATALOG_SLOTS = threading.BoundedSemaphore(4)
 _CAPTURE_SLOTS = threading.BoundedSemaphore(2)
 _PREVIEW_SLOTS = threading.BoundedSemaphore(4)
+_STORAGE_ERRORS = (OSError, sqlite3.Error, MigrationError)
+_MAX_IMPORT_BYTES = 8 * 1024 * 1024
 
 
 def _param(query: str, key: str, default: str = "") -> str:
@@ -30,7 +35,7 @@ class WatchingRoutes(BaseHandler):
     def _watch_error(self, exc: Exception) -> None:
         if isinstance(exc, ValueError):
             message, status = str(exc), HTTPStatus.BAD_REQUEST
-        elif isinstance(exc, (OSError, sqlite3.Error)):
+        elif isinstance(exc, _STORAGE_ERRORS):
             message, status = "收藏存储暂不可用，请稍后重试", HTTPStatus.SERVICE_UNAVAILABLE
         else:
             code = getattr(exc, "code", "")
@@ -139,19 +144,64 @@ class WatchingRoutes(BaseHandler):
 
     def _handle_bookmarks(self) -> None:
         try:
-            self._send_json({"items": store.list_bookmarks()})
-        except (OSError, sqlite3.Error) as exc:
+            self._send_json(store.bookmark_list())
+        except _STORAGE_ERRORS as exc:
             self._watch_error(exc)
+
+    def _handle_bookmark_cover(self, query: str) -> None:
+        try:
+            jpeg = store.cover_image(_param(query, "id"))
+        except (ValueError, *_STORAGE_ERRORS) as exc:
+            self._watch_error(exc)
+            return
+        if jpeg is None:
+            self._send_json({"error": "封面尚未保存"}, HTTPStatus.NOT_FOUND)
+            return
+        # The address carries the version of the image.
+        self._send_bytes(jpeg, content_type="image/jpeg", cache_control="private, max-age=2592000, immutable")
+
+    def _handle_bookmark_cover_status(self, query: str) -> None:
+        try:
+            since = float(_param(query, "since", "0"))
+            if not math.isfinite(since):
+                raise ValueError("请求参数无效")
+            self._send_json(store.cover_changes(since))
+        except (ValueError, *_STORAGE_ERRORS) as exc:
+            self._watch_error(exc)
+
+    def _handle_bookmark_import_rules(self) -> None:
+        self._send_json(store.import_rules())
+
+    def _handle_bookmark_import(self) -> None:
+        try:
+            payload = self._read_json_body(_MAX_IMPORT_BYTES)
+            dry_run = payload.get("dry_run")
+            if not isinstance(dry_run, bool):
+                raise ValueError("书签导入内容无效")
+            result = store.import_bookmarks(payload.get("items"), dry_run=dry_run)
+        except (ValueError, *_STORAGE_ERRORS) as exc:
+            self._watch_error(exc)
+            return
+        if not dry_run:
+            wake_bookmark_cover_worker()
+        self._send_json({"ok": True, **result})
 
     def _handle_bookmark_action(self) -> None:
         try:
             payload = self._read_json_body(512 * 1024)
-            if payload.get("action") == "remove":
+            action = payload.get("action")
+            if action == "remove":
                 store.remove_bookmarks(selected_ids(payload.get("ids", [payload.get("id", "")])))
                 self._send_json({"ok": True})
-            elif payload.get("action") == "save":
-                self._send_json({"ok": True, **store.save_bookmark(payload)})
+            elif action == "save":
+                result = store.save_bookmark(payload)
+                wake_bookmark_cover_worker()
+                self._send_json({"ok": True, **result})
+            elif action == "retry_covers":
+                store.retry_covers(selected_ids(payload["ids"]) if "ids" in payload else None)
+                wake_bookmark_cover_worker(retry=True)
+                self._send_json({"ok": True})
             else:
                 raise ValueError("收藏操作无效")
-        except (ValueError, OSError, sqlite3.Error) as exc:
+        except (ValueError, *_STORAGE_ERRORS) as exc:
             self._watch_error(exc)

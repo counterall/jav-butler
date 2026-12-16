@@ -62,6 +62,7 @@ qB 与 Web 下载使用分开的暂存根。归档限制在配置媒体根内，
 | `site_diagnostics` | 1 |
 | `media_library` | 9 |
 | `subtitles` | 1 |
+| `bookmarks` | 2 |
 
 SQLite 迁移在事务中校验 invariant 并记录 `schema_migrations`；失败回滚。JSON 迁移先在内存完成校验，再备份并原子替换。畸形或未来 schema 不被静默改写。降级必须从匹配目标版本的已验证快照恢复。
 

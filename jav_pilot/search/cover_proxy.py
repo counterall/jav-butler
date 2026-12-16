@@ -74,10 +74,13 @@ _JAVBUS_CDN_PATH_PREFIXES = (
 
 class CoverProxyError(RuntimeError):
     category = "upstream"
+    # Whether asking again for the same image is pointless.
+    permanent = False
 
 
 class CoverRequestError(CoverProxyError):
     category = "request"
+    permanent = True
 
 
 class CoverUpstreamError(CoverProxyError):
@@ -89,7 +92,13 @@ class _CoverForbidden(CoverUpstreamError):
 
 
 class _CoverNotFound(CoverUpstreamError):
-    pass
+    permanent = True
+
+
+class _CoverRedirectRejected(CoverUpstreamError):
+    """Typically a redirect to a generic "image missing" picture."""
+
+    permanent = True
 
 
 @dataclass(frozen=True)
@@ -181,7 +190,7 @@ class _RestrictedRedirectHandler(HTTPRedirectHandler):
         try:
             _validate_cover_url(newurl, self._policy)
         except CoverRequestError as exc:
-            raise CoverUpstreamError("cover upstream redirect was rejected") from exc
+            raise _CoverRedirectRejected("cover upstream redirect was rejected") from exc
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -330,7 +339,7 @@ def _open_cover_stream(
             try:
                 _validate_cover_url(final_url, policy)
             except CoverRequestError as exc:
-                raise CoverUpstreamError(
+                raise _CoverRedirectRejected(
                     "cover upstream redirect was rejected"
                 ) from exc
 

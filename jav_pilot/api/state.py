@@ -31,6 +31,7 @@ from ..torrent.magnet_probe import MagnetProbeManager, MagnetProbeService
 from ..torrent.magnet_selection import MagnetSelectionManager, MagnetSelectionService
 from ..translation.ai import AiTranslationService
 from ..translation.machine import TranslationService
+from ..watching.covers import BookmarkCoverWorker
 from ..web_download.batches.manager import WebDownloadBatchManager
 from ..web_download.manager import WebDownloadManager
 from .registries import (
@@ -119,6 +120,8 @@ MEDIA_METADATA_REVIEW_LOCK = threading.RLock()
 MEDIA_METADATA_REVIEW: MediaMetadataReviewManager | None = None
 MEDIA_LIBRARY_LOCK = threading.RLock()
 MEDIA_LIBRARY: MediaLibraryManager | None = None
+BOOKMARK_COVERS_LOCK = threading.RLock()
+BOOKMARK_COVERS: BookmarkCoverWorker | None = None
 SUBTITLES_LOCK = threading.RLock()
 SUBTITLES: SubtitleManager | None = None
 DETAIL_PREFETCH_LOCK = threading.RLock()

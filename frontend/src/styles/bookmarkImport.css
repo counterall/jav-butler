@@ -1,0 +1,26 @@
+.bookmark-import {
+  width: min(680px, calc(100vw - 32px));
+  max-height: min(720px, calc(100dvh - 32px));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-float);
+  color: var(--ink);
+  padding: 16px;
+  overflow-y: auto;
+}
+.bookmark-import::backdrop { background: rgb(0 0 0 / 45%); }
+.bookmark-import header, .bookmark-import footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bookmark-import footer { justify-content: flex-end; flex-wrap: wrap; margin-block-start: 16px; }
+.bookmark-import h2 { margin: 0; font-size: 17px; }
+.bookmark-import p { margin: 8px 0; color: var(--ink-soft); font-size: 13px; line-height: 1.6; }
+.bookmark-import .bookmark-import-summary { color: var(--ink); font-size: 14px; }
+.bookmark-import summary { min-height: 44px; padding-block: 12px; cursor: pointer; font-size: 13px; overflow-wrap: anywhere; }
+.bookmark-import summary span { color: var(--ink-soft); }
+.bookmark-import > details { border-block-start: 1px solid var(--border); }
+.bookmark-import ul { margin: 0; padding: 0; list-style: none; }
+.bookmark-import-list { padding-inline-start: 16px !important; }
+.bookmark-import li { font-size: 13px; }
+.bookmark-import li > span, .bookmark-import li > small { display: block; overflow-wrap: anywhere; }
+.bookmark-import li > small { color: var(--ink-soft); }
+.bookmark-import-list > li:not(:has(details)), .bookmark-import li li { padding-block: 6px; }

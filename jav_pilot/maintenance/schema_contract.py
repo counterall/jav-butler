@@ -36,6 +36,10 @@ from ..search.resources.models import RESOURCE_SEARCH_SCHEMA_VERSION
 from ..config.runtime_config import CURRENT_SCHEMA_VERSION as APP_CONFIG_SCHEMA_VERSION
 from ..config.settings import CURRENT_SETTINGS_SCHEMA_VERSION
 from ..sites.diagnostic_store import SITE_DIAGNOSTIC_SCHEMA_VERSION
+from ..watching.store import (
+    SCHEMA_COMPONENT as BOOKMARK_SCHEMA_COMPONENT,
+    SCHEMA_VERSION as BOOKMARK_SCHEMA_VERSION,
+)
 from ..web_download.batches.schema import BATCH_SCHEMA_VERSION
 from ..web_download.jobs import WEB_DOWNLOAD_SCHEMA_VERSION
 
@@ -161,6 +165,14 @@ SCHEMA_COMPONENTS = (
         "sqlite",
         SUBTITLE_SCHEMA_VERSION,
         SUBTITLE_SCHEMA_VERSION,
+        False,
+    ),
+    # Older versions ignore the thumbnail table and leave bookmarks unchanged.
+    SchemaComponent(
+        BOOKMARK_SCHEMA_COMPONENT,
+        "sqlite",
+        BOOKMARK_SCHEMA_VERSION,
+        1,
         False,
     ),
 )

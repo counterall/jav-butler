@@ -11,6 +11,7 @@ import { ArrowLeft, ArrowRight, Bookmark, Download, ExternalLink, Play, RefreshC
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
+import { AutoLoad } from '../components/AutoLoad'
 import { BookmarkButton, LocalPlaybackLink } from '../components/WatchActions'
 import { WatchPlayer } from '../components/WatchPlayer'
 import { WatchCardPreview } from '../components/WatchCardPreview'
@@ -68,17 +69,6 @@ function useSiteCatalog(site: WatchSite, query: string) {
     },
     retry: false, staleTime: 60_000,
   })
-}
-
-function AutoLoad({ enabled, loading, onLoad }: { enabled: boolean; loading: boolean; onLoad: () => void }) {
-  const end = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!enabled || loading || !end.current) return
-    const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) { observer.disconnect(); onLoad() } }, { rootMargin: '200px 0px' })
-    observer.observe(end.current)
-    return () => observer.disconnect()
-  }, [enabled, loading, onLoad])
-  return <div ref={end} className="catalog-load-boundary" role="status">{loading ? t('正在加载') : null}</div>
 }
 
 function SiteShelf({ site, query, href }: { site: WatchSite; query: string; href: string }) {

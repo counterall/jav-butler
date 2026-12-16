@@ -948,7 +948,7 @@ export function DetailPage() {
         actions={
           <>
             <WatchLink code={displayCode} resources={work.magnets.length ? '#work-magnets-title' : webDownloadReady && !webDownloadsQuery.isError ? '#work-web-download' : undefined} />
-            <BookmarkButton kind="detail" entry={{ source: '', url: location.pathname + location.search, code: displayCode, title: work.title, cover: cover?.url || '', editions: [] }} />
+            <BookmarkButton kind="detail" entry={{ source: '', url: location.pathname + location.search, code: displayCode, title: work.title, cover: cover?.url || '', cover_source: cover?.sourceId, editions: [] }} />
             {workQuery.isFetching ? (
               <StatusBadge tone="info">
                 <span role="status">{t('正在补充截图与磁链')}</span>
