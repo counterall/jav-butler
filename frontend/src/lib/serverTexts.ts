@@ -5,7 +5,8 @@ import { translateKnown } from './i18n'
  * and notes (search/rankings/__init__.py), security findings
  * (security/posture.py), background discovery errors
  * (web_download/batches/errors.py) and AI translation providers, fields and
- * errors (translation/ai.py). `tools/i18n_catalog.py` adds this list to
+ * errors (translation/ai.py) and watch-online errors (api/routes/watching.py).
+ * `tools/i18n_catalog.py` adds this list to
  * the translation catalogs, and serverText() shows the translation. Texts
  * the list does not know are shown as sent.
  */
@@ -109,6 +110,21 @@ export const SERVER_TEXTS: readonly string[] = [
   '翻译目标语言无效',
   'AI 没有返回部分条目的译文',
   'AI 返回的内容中没有译文',
+  '此作品暂无可用播放线路，可返回结果选择其他版本或站点',
+  '站点验证尚未完成，请稍后重试',
+  '视频源拒绝提供播放资源（HTTP 403），请稍后重试或切换站点',
+  '站点请求频繁，请稍后重试',
+  '站点响应超时，请稍后重试',
+  '另一个站点验证正在进行，请稍后重试',
+  '站点页面暂时无法解析，请稍后重试',
+  '站点或播放线路暂不可用，请重试或切换站点',
+  '站点请求繁忙，请稍后重试',
+  '站点检索繁忙，请稍后重试',
+  '预览请求繁忙',
+  '收藏存储暂不可用，请稍后重试',
+  '播放解析繁忙，请稍后重试',
+  '播放资源暂不可用，请重新解析',
+  '封面尚未保存',
 ]
 
 /** A server-sent Chinese text in the interface language when it is known. */

@@ -6,6 +6,7 @@ import time
 from collections.abc import Callable, Sequence
 
 from ..config.settings import SITE_DIAGNOSTIC_SITE_IDS
+from ..net.site_fetch import without_browser
 from .diagnostics import SiteDiagnosticService
 
 
@@ -82,11 +83,13 @@ class SiteDiagnosticScheduler:
         for site in due_sites:
             delay = self._base_delay
             try:
-                outcome = self._service_factory().probe_automatic(
-                    site,
-                    base_delay_seconds=self._base_delay,
-                    max_delay_seconds=self._max_delay,
-                )
+                # Nobody waits for these checks: a challenge is reported, not solved in the shared browser.
+                with without_browser():
+                    outcome = self._service_factory().probe_automatic(
+                        site,
+                        base_delay_seconds=self._base_delay,
+                        max_delay_seconds=self._max_delay,
+                    )
                 delay = max(self._base_delay, outcome.next_delay_seconds)
             except Exception:  # noqa: BLE001 - probe details must not reach logs.
                 delay = self._base_delay

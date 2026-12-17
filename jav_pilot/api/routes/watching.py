@@ -45,7 +45,7 @@ class WatchingRoutes(BaseHandler):
                 "media_forbidden": "视频源拒绝提供播放资源（HTTP 403），请稍后重试或切换站点",
                 "rate_limited": "站点请求频繁，请稍后重试",
                 "timeout": "站点响应超时，请稍后重试",
-                "busy": "后台验证繁忙，请稍后重试",
+                "busy": "另一个站点验证正在进行，请稍后重试",
                 "response_invalid": "站点页面暂时无法解析，请稍后重试",
             }.get(code, "站点或播放线路暂不可用，请重试或切换站点")
             status = HTTPStatus.BAD_GATEWAY

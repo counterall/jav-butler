@@ -2404,6 +2404,21 @@ const messages: Record<string, string> = {
   "翻译目标语言无效": "Idioma de destino de la traducción no válido",
   "AI 没有返回部分条目的译文": "La IA no devolvió traducción para algunos elementos",
   "AI 返回的内容中没有译文": "La respuesta de la IA no contiene traducción",
+  "此作品暂无可用播放线路，可返回结果选择其他版本或站点": "No hay ninguna fuente de reproducción para este título. Vuelve y elige otra edición u otro sitio.",
+  "站点验证尚未完成，请稍后重试": "La verificación del sitio aún no ha terminado. Inténtalo de nuevo en breve.",
+  "视频源拒绝提供播放资源（HTTP 403），请稍后重试或切换站点": "La fuente de vídeo rechazó entregar la reproducción (HTTP 403). Inténtalo más tarde o cambia de sitio.",
+  "站点请求频繁，请稍后重试": "Demasiadas solicitudes al sitio. Inténtalo de nuevo en breve.",
+  "站点响应超时，请稍后重试": "El sitio no respondió a tiempo. Inténtalo de nuevo en breve.",
+  "另一个站点验证正在进行，请稍后重试": "Hay otra verificación de sitio en curso. Inténtalo de nuevo en un momento.",
+  "站点页面暂时无法解析，请稍后重试": "No se pudo leer la página del sitio por ahora. Inténtalo de nuevo en breve.",
+  "站点或播放线路暂不可用，请重试或切换站点": "El sitio o la fuente de reproducción no están disponibles. Inténtalo de nuevo o cambia de sitio.",
+  "站点请求繁忙，请稍后重试": "El sitio está ocupado con otras solicitudes. Inténtalo de nuevo en breve.",
+  "站点检索繁忙，请稍后重试": "La búsqueda del sitio está ocupada. Inténtalo de nuevo en breve.",
+  "预览请求繁忙": "Las vistas previas están ocupadas",
+  "收藏存储暂不可用，请稍后重试": "El almacenamiento de favoritos no está disponible. Inténtalo de nuevo en breve.",
+  "播放解析繁忙，请稍后重试": "La búsqueda de la fuente de reproducción está ocupada. Inténtalo de nuevo en breve.",
+  "播放资源暂不可用，请重新解析": "La fuente de reproducción no está disponible. Vuelve a buscarla.",
+  "封面尚未保存": "La miniatura aún no se ha guardado",
 }
 
 export default messages
