@@ -33,7 +33,7 @@
 .watch-site-name a:hover { color: var(--primary); text-decoration: underline; }
 .watch-summary-state, .watch-summary-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .watch-summary-error { color: var(--warning); font-size: 13px; overflow-wrap: anywhere; }
-.watch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 20px; align-items: stretch; }
+.watch-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
 .watch-card { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-surface); overflow: hidden; background: var(--surface); }
 .watch-card-cover { display: block; aspect-ratio: 16 / 9; background: var(--surface-muted); overflow: hidden; text-decoration: none; }
 .watch-card-cover img { width: 100%; height: 100%; object-fit: cover; }
@@ -42,7 +42,13 @@
 .watch-card h3 a { color: var(--ink); text-decoration: none; }
 .watch-card h3 a:hover { color: var(--primary); text-decoration: underline; }
 .watch-card-actions { margin-top: auto; padding: 12px 14px 14px; display: flex; flex-wrap: wrap; gap: 8px; }
-.watch-card-actions .button { flex: 1; justify-content: center; white-space: nowrap; }
+.watch-card-actions .button { flex: 1 1 auto; justify-content: center; white-space: normal; text-align: center; }
+/* Card grids: four columns on desktops, three on tablets, two on phones (same breakpoints in rankings.css). */
+@media (max-width: 1279px) { .watch-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) {
+  .watch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .watch-card-actions .button { flex-basis: 100%; }
+}
 .watch-search-note { margin: 0; }
 .watch-empty-line { margin: 0; padding: 24px 16px; border-block: 1px solid var(--border); color: var(--muted); }
 .watch-pagination { display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding-top: 12px; font-size: 12px; color: var(--muted); }
@@ -79,10 +85,9 @@
   .watch-site-summary { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 16px; }
   .watch-summary-state { grid-column: 1; grid-row: 2; }
   .watch-summary-actions { grid-column: 2; grid-row: 1 / 3; flex-direction: column; align-items: stretch; }
-  .watch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .watch-grid { gap: 12px; }
   .watch-card-body { padding: 10px 10px 4px; }
   .watch-card-actions { padding: 8px 10px 10px; }
-  .watch-card-actions .button { flex-basis: 100%; }
   .watch-page .button { min-height: 44px; }
   .watch-section-heading { align-items: start; flex-wrap: wrap; }
   .watch-work-info { grid-template-columns: 1fr; gap: 16px; }

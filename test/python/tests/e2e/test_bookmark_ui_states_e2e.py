@@ -202,6 +202,164 @@ def test_grid_and_groups_fit_every_screen_and_language(browser_name):
         browser.close()
 
 
+# Phones two columns, tablets three, desktops four, with the sidebar open or folded.
+GRID_WIDTHS = ((390, False, 2), (720, False, 2), (721, False, 3), (901, False, 3), (1024, True, 3),
+               (1279, False, 3), (1280, False, 4), (1280, True, 4), (1920, False, 4))
+
+
+def columns(page, selector):
+    return page.evaluate(f"getComputedStyle(document.querySelector('{selector}')).gridTemplateColumns.split(' ').length")
+
+
+@pytest.mark.parametrize("browser_name", BROWSERS)
+def test_grid_has_two_three_or_four_columns_by_screen(browser_name):
+    with sync_playwright() as playwright:
+        browser = getattr(playwright, browser_name).launch()
+        for locale in ("ru", "fr"):
+            for width, folded, expected in GRID_WIDTHS:
+                context = browser.new_context(viewport={"width": width, "height": 900})
+                context.add_init_script(f"""localStorage.setItem('jav-pilot-locale', '{locale}');
+                    localStorage.setItem('jav-pilot-navigation-collapsed', '{str(folded).lower()}');
+                    localStorage.setItem('jav-pilot-favorites-view', '{{"layout":"grid","grouped":false}}')""")
+                page = context.new_page()
+                mock_bookmarks(page, 200)
+                page.goto(os.environ["JAV_PILOT_E2E_BASE_URL"] + "/favorites")
+                cards = page.locator("article.watch-card")
+                expect(cards.first).to_be_visible(timeout=15000)
+                assert columns(page, ".favorite-grid") == expected, (locale, width, folded)
+                tops = [cards.nth(index).bounding_box()["y"] for index in range(expected + 1)]
+                assert len(set(tops[:expected])) == 1 and tops[expected] > tops[0], (locale, width, tops)
+                assert page.evaluate("""[...document.querySelectorAll('.watch-card, .watch-card-actions > *, .favorite-view > *')]
+                    .filter(node => node.scrollWidth > node.clientWidth + 2).map(node => node.className + node.textContent.slice(0, 40))""") == []
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                # On phones the main button takes the whole row (elsewhere it may, when the icons do not fit beside it).
+                full = page.evaluate("""(() => { const button = document.querySelector('.watch-card-actions .button')
+                    const row = button.parentElement, style = getComputedStyle(row)
+                    return button.offsetWidth >= row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 1 })()""")
+                assert full or width > 720, (locale, width)
+                # Labels may wrap between words, never inside one.
+                assert page.evaluate("""[...document.querySelectorAll('.watch-card-actions .button')].filter(button => {
+                    const words = button.textContent.trim().split(/\\s+/).length, lines = new Set()
+                    const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
+                    while (walker.nextNode()) {
+                        const range = document.createRange(); range.selectNodeContents(walker.currentNode)
+                        for (const rect of range.getClientRects()) if (rect.width > 0) lines.add(Math.round(rect.top))
+                    }
+                    return lines.size > words
+                }).map(button => button.textContent)""") == []
+                page.screenshot(path=SHOTS / f"{browser_name}-grid-columns-{locale}-{width}{'-folded' if folded else ''}.png")
+                context.close()
+        browser.close()
+
+
+def check_card_grid(page, selector, expected, width, label):
+    """Column count, one row of equal tops, no overflow and a full-width main button on phones."""
+    assert columns(page, selector) == expected, (label, width)
+    cards = page.locator(f"{selector} article.watch-card")
+    tops = [cards.nth(index).bounding_box()["y"] for index in range(expected + 1)]
+    assert len({round(top) for top in tops[:expected]}) == 1 and tops[expected] > tops[0], (label, width, tops)
+    assert page.evaluate("""[...document.querySelectorAll('.watch-card, .watch-card-actions > *')]
+        .filter(node => node.scrollWidth > node.clientWidth + 2).map(node => node.className + node.textContent.slice(0, 40))""") == []
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    widths = page.evaluate("""(() => { const row = document.querySelector('.watch-card-actions'), style = getComputedStyle(row)
+        return [document.querySelector('.watch-card-actions .button').offsetWidth,
+                row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)] })()""")
+    assert width > 720 or widths[0] >= widths[1] - 1, (label, width, widths)
+    # A label wraps only when its button already has a row to itself.
+    assert page.evaluate("""[...document.querySelectorAll('.watch-card-actions .button')].filter(button => {
+        const row = button.parentElement, style = getComputedStyle(row), lines = new Set()
+        const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
+        while (walker.nextNode()) {
+            const range = document.createRange(); range.selectNodeContents(walker.currentNode)
+            for (const rect of range.getClientRects()) if (rect.width > 0) lines.add(Math.round(rect.top))
+        }
+        return lines.size > 1 && button.offsetWidth < row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 1
+    }).map(button => button.textContent)""") == [], (label, width)
+
+
+@pytest.mark.parametrize("browser_name", BROWSERS)
+def test_watch_online_grids_have_two_three_or_four_columns(browser_name):
+    related = [{"source": "missav", "url": f"https://missav.ws/en/rel-{index}", "code": f"REL-{index}",
+                "title": f"Made-up recommendation {index}", "cover": "", "editions": []} for index in range(12)]
+    work = {"source": "missav", "url": "https://missav.ws/en/abc-1", "code": "ABC-1", "title": "Made-up main work",
+            "cover": "", "editions": [], "description": "", "recommendations": related}
+    with sync_playwright() as playwright:
+        browser = getattr(playwright, browser_name).launch()
+        for locale in ("en", "ar"):
+            for width, expected in ((390, 2), (720, 2), (721, 3), (1024, 3), (1280, 4), (1440, 4)):
+                context = browser.new_context(viewport={"width": width, "height": 900})
+                context.add_init_script(f"localStorage.setItem('jav-pilot-locale', '{locale}')")
+                page = context.new_page()
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.route("**/api/watch/sites", lambda route: route.fulfill(content_type="application/json", body=json.dumps(
+                    {"sites": [{"id": "jable", "name": "Jable", "enabled": True, "base_url": "https://fs1.app"},
+                               {"id": "missav", "name": "MissAV", "enabled": True, "base_url": "https://missav.ws"}]})))
+                page.route("**/api/watch/catalog*", lambda route: route.fulfill(
+                    content_type="application/json", body=json.dumps(catalog_page(3))))
+                page.route("**/api/watch/detail*", lambda route: route.fulfill(content_type="application/json", body=json.dumps(work)))
+                page.route("**/api/watch/recommendations*", lambda route: route.fulfill(content_type="application/json", body='{"items": []}'))
+                page.route("**/api/bookmarks", lambda route: route.fulfill(
+                    content_type="application/json", body=json.dumps({"items": [], "revision": 1})))
+                page.route("**/api/bookmarks/cover-status*", lambda route: route.fulfill(
+                    content_type="application/json", body=json.dumps({"items": [], "revision": 1})))
+                base = os.environ["JAV_PILOT_E2E_BASE_URL"]
+                page.goto(base + "/watch?source=jable")
+                expect(page.locator(".watch-grid article.watch-card").first).to_be_visible(timeout=15000)
+                check_card_grid(page, ".watch-grid", expected, width, ("browse", locale))
+                page.evaluate("document.querySelector('.watch-grid').scrollIntoView({behavior: 'instant'})")
+                page.wait_for_timeout(200)
+                page.screenshot(path=SHOTS / f"{browser_name}-watch-grid-columns-{locale}-{width}.png")
+                page.goto(base + "/watch?source=missav&url=" + "https%3A%2F%2Fmissav.ws%2Fen%2Fabc-1")
+                expect(page.get_by_text("Made-up recommendation 0").first).to_be_visible(timeout=15000)
+                check_card_grid(page, ".watch-site-results .watch-grid", expected, width, ("recommendations", locale))
+                page.evaluate("document.querySelector('.watch-site-results .watch-grid').scrollIntoView({behavior: 'instant'})")
+                page.wait_for_timeout(200)
+                page.screenshot(path=SHOTS / f"{browser_name}-watch-recommendations-columns-{locale}-{width}.png")
+                assert not errors, errors
+                context.close()
+        browser.close()
+
+
+@pytest.mark.parametrize("browser_name", BROWSERS)
+def test_favorites_grid_in_arabic_has_the_same_columns(browser_name):
+    with sync_playwright() as playwright:
+        browser = getattr(playwright, browser_name).launch()
+        for width, expected in ((1280, 4), (390, 2)):
+            context = browser.new_context(viewport={"width": width, "height": 900})
+            context.add_init_script("""localStorage.setItem('jav-pilot-locale', 'ar');
+                localStorage.setItem('jav-pilot-favorites-view', '{"layout":"grid","grouped":false}')""")
+            page = context.new_page()
+            mock_bookmarks(page, 200)
+            page.goto(os.environ["JAV_PILOT_E2E_BASE_URL"] + "/favorites")
+            expect(page.locator("article.watch-card").first).to_be_visible(timeout=15000)
+            assert page.evaluate("document.documentElement.dir") == "rtl"
+            check_card_grid(page, ".favorite-grid", expected, width, "favorites-ar")
+            first, second = (page.locator("article.watch-card").nth(index).bounding_box()["x"] for index in (0, 1))
+            assert first > second, (first, second)  # RTL: the first card is on the right
+            page.evaluate("document.querySelector('.favorite-grid').scrollIntoView({behavior: 'instant'})")
+            page.wait_for_timeout(200)
+            page.screenshot(path=SHOTS / f"{browser_name}-grid-columns-ar-{width}.png")
+            context.close()
+        browser.close()
+
+
+@pytest.mark.parametrize("browser_name", BROWSERS)
+def test_actress_menu_lists_the_most_favorited_first(browser_name):
+    with sync_playwright() as playwright:
+        browser = getattr(playwright, browser_name).launch()
+        page = browser.new_page(locale="en-US", viewport={"width": 1280, "height": 900})
+        mock_bookmarks(page, 200)
+        page.goto(os.environ["JAV_PILOT_E2E_BASE_URL"] + "/favorites")
+        menu = page.get_by_role("combobox", name="Actress")
+        expect(menu).to_be_visible(timeout=15000)
+        options = menu.locator("option").all_text_contents()
+        assert options[0] == "All actresses"
+        counts = [int(text.rsplit("(", 1)[1].rstrip(")")) for text in options[1:]]
+        assert counts == sorted(counts, reverse=True) and counts[0] > counts[-1], options[:5]
+        browser.close()
+
+
 @pytest.mark.parametrize("browser_name", BROWSERS)
 def test_actress_filter_by_keyboard_survives_going_back(browser_name):
     with sync_playwright() as playwright:

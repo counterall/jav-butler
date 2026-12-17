@@ -33,9 +33,10 @@ function byActress(items: Bookmark[], names: (item: Bookmark) => readonly string
   return groups
 }
 
+/** Every name with its number of favorites, the most favorited first. */
 export function actressCounts(items: Bookmark[]): [name: string, count: number][] {
   return [...byActress(items, item => item.actresses)].map(([name, group]): [string, number] => [name, group.length])
-    .sort(([a], [b]) => collator.compare(a, b))
+    .sort(([a, first], [b, second]) => second - first || collator.compare(a, b))
 }
 
 /**

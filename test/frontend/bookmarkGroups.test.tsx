@@ -48,6 +48,11 @@ describe('grouping', () => {
     expect(firstEntries(sections, 3).map(part => part.items.length)).toEqual([2, 1])
     expect(actressCounts(items)).toEqual([['A', 2], ['B', 2]])
   })
+
+  it('lists the most favorited actresses first, and equal counts by name', () => {
+    const items = [bookmark('1', ['C', 'B']), bookmark('2', ['B']), bookmark('3', ['B', 'A']), bookmark('4', ['D']), bookmark('5', ['D'])]
+    expect(actressCounts(items)).toEqual([['B', 3], ['D', 2], ['A', 1], ['C', 1]])
+  })
 })
 
 let items: Bookmark[], changes: Bookmark[], calls: any[]
@@ -111,6 +116,14 @@ it('shows one actress as a plain list and moves the focus along', async () => {
   expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Actress' }))
   fireEvent.change(screen.getByRole('combobox', { name: 'Actress' }), { target: { value: 'B' } })
   expect(titles()).toEqual(['Title 1', 'Title 3'])
+})
+
+it('orders the actress menu by number of favorites, after all actresses and the chosen one', async () => {
+  items = [bookmark('1', ['A']), bookmark('2', ['C']), bookmark('3', ['C']), bookmark('4', ['B', 'C']), bookmark('5', ['B'])]
+  open('/favorites?actress=Z')
+  const menu = await screen.findByRole('combobox', { name: 'Actress' })
+  await within(menu).findByRole('option', { name: 'A (1)' })
+  expect(within(menu).getAllByRole('option').map(option => option.textContent)).toEqual(['All actresses', 'Z', 'C (3)', 'B (2)', 'A (1)'])
 })
 
 it('opens with the actress of the address, and clearing the filters shows everything', async () => {
