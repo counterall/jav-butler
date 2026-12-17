@@ -14,6 +14,7 @@ from ..config.settings import BUILTIN_WEB_DOWNLOAD_SITE_IDS, load_settings, site
 from ..core.catalog_code import canonical_catalog_code, normalize_catalog_code
 from ..net.challenges import is_challenge
 from ..net.site_fetch import without_browser
+from ..search.cover_proxy import MISSAV_COVER_PATTERN, missav_cover_url
 from ..web_download.providers import (
     ProviderManifest, WebDownloadProviderError, _bounded_get, _bounded_page,
     _extract_missav_manifest, _origin, _safe_origin, _session,
@@ -119,11 +120,11 @@ def _missav_cover(node, origin: str, target: str, *, detail: bool = False) -> st
     for raw in candidates:
         if isinstance(raw, str):
             image_url = urljoin(origin + "/", raw.strip())
-            if re.fullmatch(r"https://fourhoi\.com/[a-zA-Z0-9._-]+/cover(?:-[nt])?\.jpg(?:\?[^#\s]*)?", image_url):
+            if MISSAV_COVER_PATTERN.fullmatch(image_url):
                 return image_url
     slug = urlsplit(target).path.rstrip("/").rsplit("/", 1)[-1]
     filename = "cover-n.jpg" if detail else "cover-t.jpg"
-    return f"https://fourhoi.com/{slug}/{filename}"
+    return missav_cover_url(slug, filename)
 
 
 def parse_catalog(source: str, origin: str, document: str, query: str = "", page: int = 1) -> dict:
@@ -341,6 +342,6 @@ def recommendations(source: str, url: str) -> list[dict]:
             editions = ['中文字幕'] + [value for value in editions if value != '原片']
         entries.append({'source': source, 'url': target, 'code': code,
                         'title': str(values.get('title_zh') or code)[:500], 'editions': editions,
-                        'cover': f'https://fourhoi.com/{target_slug}/cover-t.jpg',
+                        'cover': missav_cover_url(target_slug, 'cover-t.jpg'),
                         'preview': f'https://fourhoi.com/{target_slug}/preview.mp4'})
     return entries

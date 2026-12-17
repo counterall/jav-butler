@@ -25,6 +25,18 @@ from ..config.settings import load_settings
 from ..config.source_catalog import METADATA_CATALOG, METADATA_PROFILES
 from ..indexers.metadata_catalog import image_url_allowed
 
+# MissAV image hosts, in the order they are tried: the site now names d.surrit.com,
+# and older works may still be only on fourhoi.com.
+MISSAV_COVER_HOSTS = ("d.surrit.com", "fourhoi.com")
+MISSAV_COVER_PATTERN = re.compile(
+    r"https://(?:" + "|".join(map(re.escape, MISSAV_COVER_HOSTS)) + r")/[a-zA-Z0-9._-]+/cover(?:-[nt])?\.jpg(?:\?[^#\s]*)?"
+)
+_MISSAV_COVER_ORIGINS = tuple(("https", host, 443) for host in MISSAV_COVER_HOSTS)
+
+
+def missav_cover_url(slug: str, filename: str) -> str:
+    return f"https://{MISSAV_COVER_HOSTS[0]}/{slug}/{filename}"
+
 
 MAX_COVER_BYTES = 5 * 1024 * 1024
 DEFAULT_COVER_TIMEOUT_SECONDS = 10.0
@@ -240,7 +252,9 @@ def open_cover(
 
     try:
         return open_candidate(url, policy)
-    except (_CoverForbidden, _CoverNotFound) as error:
+    except (_CoverForbidden, _CoverNotFound, _CoverRedirectRejected) as error:
+        if isinstance(error, _CoverRedirectRejected) and source != "missav":
+            raise
         path = urlsplit(url).path
         if source == "av123" and isinstance(error, _CoverNotFound):
             match = _AV123_COVER_PATH.fullmatch(path)
@@ -254,14 +268,20 @@ def open_cover(
         slug, filename = path.strip("/").split("/")
         original = re.sub(r"(?:-(?:chinese-subtitle|english-subtitle|uncensored(?:-leak(?:ed)?)?|leak))+$", "", slug)
         alternate = "cover-n.jpg" if filename == "cover-t.jpg" else "cover-t.jpg"
-        for target_slug, target_file in dict.fromkeys([(original, filename), (original, alternate)]):
-            candidate = f"https://fourhoi.com/{target_slug}/{target_file}"
-            if urlsplit(candidate).path == path:
-                continue
-            try:
-                return open_candidate(candidate, policy)
-            except (_CoverForbidden, _CoverNotFound):
-                continue
+        # Each image host keeps only some works, so every name is tried on both hosts.
+        hosts = [policy.origin, *(origin for origin in _MISSAV_COVER_ORIGINS if origin != policy.origin)]
+        names = dict.fromkeys([(slug, filename), (original, filename), (original, alternate)])
+        tried = {(policy.origin, path)}
+        for target_slug, target_file in names:
+            for host in hosts:
+                candidate_path = f"/{target_slug}/{target_file}"
+                if (host, candidate_path) in tried:
+                    continue
+                tried.add((host, candidate_path))
+                try:
+                    return open_candidate(f"https://{host[1]}{candidate_path}", replace(policy, origin=host))
+                except (_CoverForbidden, _CoverNotFound, _CoverRedirectRejected):
+                    continue
         # Only an exact, conventional distributor product code is eligible.
         # A redirect to the distributor's generic missing-image artwork is rejected.
         code = re.fullmatch(r"([a-z]{2,12})-(\d{2,5})", original.lower())
@@ -445,7 +465,7 @@ def _policy_for_source(
     profile = str(selected.get("parser_profile") or "")
     target = _split_http_url(url)
     if source == "missav":
-        if _origin(target) != ("https", "fourhoi.com", 443):
+        if _origin(target) not in _MISSAV_COVER_ORIGINS:
             raise CoverRequestError("cover URL is outside the configured source")
         return _CoverPolicy(origin=_origin(target), referer=base_url + "/",
                             path_pattern=re.compile(r"/[a-zA-Z0-9._-]+/cover(?:-[nt])?\.jpg"))

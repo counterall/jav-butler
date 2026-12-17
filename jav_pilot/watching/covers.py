@@ -23,7 +23,7 @@ from ..config.settings import load_settings
 from ..core.migrations import MigrationError
 from ..core.observability import emit_json_log
 from ..media_metadata.sources import MediaMetadataSourceError
-from ..search.cover_proxy import CoverProxyError, fetch_cover
+from ..search.cover_proxy import CoverProxyError, fetch_cover, missav_cover_url
 from ..web_download.providers import WebDownloadProviderError
 from . import store
 from .av123 import artwork_url
@@ -102,8 +102,8 @@ def _derived_covers(bookmark: dict) -> Iterator[tuple[str, str]]:
         if not slug or not slug.isascii() or any(not (char.isalnum() or char in "-_") for char in slug):
             return
     if bookmark["source"] in {"missav", ""}:
-        # The proxy also tries the other sizes, the original edition and the distributor.
-        yield "missav", f"https://fourhoi.com/{slug}/cover-n.jpg"
+        # The proxy also tries the other image host, sizes, the original edition and the distributor.
+        yield "missav", missav_cover_url(slug, "cover-n.jpg")
     if bookmark["source"] in {"av123", ""}:
         yield "av123", artwork_url(slug)
 

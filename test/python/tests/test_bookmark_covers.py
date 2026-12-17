@@ -91,7 +91,7 @@ def test_dead_jable_cover_is_found_again_on_the_page(web):
 
 
 @pytest.mark.parametrize(("source", "url", "cover"), [
-    ("missav", "https://missav.ai/cn/abc-123", "https://fourhoi.com/abc-123/cover-n.jpg"),
+    ("missav", "https://missav.ai/cn/abc-123", "https://d.surrit.com/abc-123/cover-n.jpg"),
     ("av123", "https://123av.com/cn/v/abc-123", covers.artwork_url("abc-123")),
 ])
 def test_derived_covers_need_no_page(web, source, url, cover):
@@ -111,7 +111,7 @@ def test_old_detail_bookmark_without_a_cover_source_recovers(web):
 
 
 def test_detail_bookmark_falls_back_to_a_cover_by_code(web):
-    web.images["missav", "https://fourhoi.com/abc-123/cover-n.jpg"] = picture()
+    web.images["missav", "https://d.surrit.com/abc-123/cover-n.jpg"] = picture()
     store.save_bookmark({"kind": "detail", "url": "/works/code%3AABC123", "code": "ABC-123"})
     assert run_once()["cover_state"] == "ready"
 
@@ -135,7 +135,7 @@ def test_temporary_problems_are_retried_a_limited_number_of_times(web):
 
 
 def test_unreachable_image_server_is_temporary(web):
-    web.images["missav", "https://fourhoi.com/abc-123/cover-n.jpg"] = CoverUpstreamError("timed out")
+    web.images["missav", "https://d.surrit.com/abc-123/cover-n.jpg"] = CoverUpstreamError("timed out")
     web.pages["https://missav.ai/cn/abc-123"] = WebDownloadProviderError("gone", code="not_found")
     store.save_bookmark({"kind": "work", "source": "missav", "url": "https://missav.ai/cn/abc-123"})
     assert run_once()["cover_state"] != "failed"
