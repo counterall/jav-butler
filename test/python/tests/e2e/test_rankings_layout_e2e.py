@@ -52,7 +52,9 @@ def overflowing(page):
 def test_rankings_switch_between_list_and_grid_on_every_screen(browser_name):
     with sync_playwright() as playwright:
         browser = getattr(playwright, browser_name).launch()
-        for locale, width in (("en", 1280), ("en", 390), ("ar", 390), ("ja", 768)):
+        # Phones two columns, tablets three, desktops four.
+        for locale, width, expected in (("en", 1280, 4), ("ru", 1280, 4), ("en", 390, 2), ("ar", 390, 2),
+                                        ("ru", 320, 2), ("ja", 768, 3), ("fr", 1024, 3)):
             context = browser.new_context(viewport={"width": width, "height": 900})
             context.add_init_script(f"localStorage.setItem('jav-pilot-locale', '{locale}')")
             page = context.new_page()
@@ -66,9 +68,10 @@ def test_rankings_switch_between_list_and_grid_on_every_screen(browser_name):
             toggle.nth(1).click()
             expect(page.locator("ol.rankings-grid")).to_be_visible()
             assert rows.count() == 24
-            boxes = [rows.nth(index).bounding_box() for index in range(3)]
-            columns = len({round(box["x"]) for box in boxes})
-            assert columns == 1 if width < 480 else columns >= (3 if width >= 1000 else 2), (width, boxes)
+            boxes = [rows.nth(index).bounding_box() for index in range(expected + 1)]
+            assert len({round(box["y"]) for box in boxes[:expected]}) == 1, (width, boxes)
+            assert boxes[expected]["y"] > boxes[0]["y"], (width, boxes)
+            assert page.evaluate("getComputedStyle(document.querySelector('ol.rankings-grid')).gridTemplateColumns.split(' ').length") == expected
             # The rank sits on the cover.
             rank, cover = rows.first.locator(".ranking-rank").bounding_box(), rows.first.locator(".ranking-cover").bounding_box()
             assert cover["y"] <= rank["y"] < cover["y"] + cover["height"]

@@ -260,7 +260,7 @@
 
 /* The same rows as cards: cover on top with the rank on it, then text and actions. */
 .rankings-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
   border: 0;
   background: none;
@@ -311,8 +311,54 @@
   justify-content: flex-start;
 }
 
-@media (max-width: 480px) {
+/* Long titles take two lines; the whole title stays in the link and for screen readers. */
+.rankings-grid .ranking-main p {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.rankings-grid .ranking-actions > * {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+/* Four columns on desktops, three on tablets, two on phones, as .watch-grid. */
+@media (max-width: 1279px) {
   .rankings-grid {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .rankings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 8px;
+  }
+
+  .rankings-grid .ranking-row,
+  .rankings-grid .ranking-person {
+    gap: 6px;
+    padding: 6px;
+  }
+
+  .rankings-grid .ranking-rank {
+    inset-block-start: 10px;
+    inset-inline-start: 10px;
+    min-width: 24px;
+    padding: 0 5px;
+    font-size: 12px;
+  }
+
+  .rankings-grid .ranking-main p {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .rankings-grid .ranking-actions > * {
+    flex: 1 1 100%;
+    justify-content: center;
   }
 }
