@@ -65,11 +65,27 @@ def records() -> list[dict]:
     return [json.loads(row[0]) for row in rows]
 
 
+def exists(item_id: str) -> bool:
+    with progress_db() as db:
+        _table(db)
+        return db.execute("SELECT 1 FROM history WHERE id=?", (item_id,)).fetchone() is not None
+
+
+def online_ids(source: str) -> list[tuple[str, str]]:
+    """Id and address of every online record of one site."""
+    with progress_db() as db:
+        _table(db)
+        return db.execute("""SELECT id, json_extract(payload, '$.url') FROM history
+            WHERE json_extract(payload, '$.kind') = 'online' AND json_extract(payload, '$.source') = ?""", (source,)).fetchall()
+
+
 def remove(item_id: str) -> None:
     remove_many([item_id])
 
 
 def remove_many(ids: list[str]) -> None:
+    if not ids:
+        return
     with progress_db() as db:
         _table(db)
         db.executemany("DELETE FROM history WHERE id=?", ((item,) for item in ids))

@@ -49,6 +49,7 @@ test-artifacts/
 !/test/python/tests/e2e/
 /test/python/tests/e2e/*
 !/test/python/tests/e2e/test_bookmark_*.py
+!/test/python/tests/e2e/test_rankings_*.py
 !/test/support/
 /test/support/*
 !/test/support/e2e_fixture_server.py
@@ -56,6 +57,7 @@ test-artifacts/
 /test/frontend/*
 !/test/frontend/bookmark*.test.ts
 !/test/frontend/bookmark*.test.tsx
+!/test/frontend/rankings*.test.tsx
 *.log
 *.tgz
 *.tar

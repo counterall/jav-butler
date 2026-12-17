@@ -117,7 +117,7 @@ def test_the_own_page_helps_when_javbus_has_no_names_or_is_down(web, javbus):
 
 
 def test_a_detail_page_uses_the_missav_page_of_its_code_only_when_it_matches(web):
-    address = "https://missav.ai/cn/abc-123"
+    address = "https://missav.ws/cn/abc-123"
     web.pages[address] = {"title": "XYZ-999 Other", "actresses": ["鈴木桃"], "cover": ""}
     store.save_bookmark(DETAIL)
     assert step()["actresses"] == [] and web.requests == ["ABC-123", address]
@@ -126,9 +126,10 @@ def test_a_detail_page_uses_the_missav_page_of_its_code_only_when_it_matches(web
 
 
 def test_fc2_is_not_asked_at_javbus(web):
+    # Saved while the site was on missav.ai: only the configured address is asked.
     store.save_bookmark({**MISSAV, "url": "https://missav.ai/cn/fc2-ppv-1234567", "code": "FC2-PPV-1234567"})
     step()
-    assert web.requests == ["https://missav.ai/cn/fc2-ppv-1234567"]
+    assert web.requests == ["https://missav.ws/cn/fc2-ppv-1234567"]
 
 
 def test_disabled_sites_are_never_asked_and_the_favorite_waits(web):

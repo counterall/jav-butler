@@ -95,7 +95,7 @@ def jable(number):
 
 def missav(number):
     code = f"XYZ-{number:03d}"
-    return store.save_bookmark({"kind": "work", "source": "missav", "url": f"https://missav.ai/cn/{code.lower()}", "code": code, "title": code})
+    return store.save_bookmark({"kind": "work", "source": "missav", "url": f"https://missav.ws/cn/{code.lower()}", "code": code, "title": code})
 
 
 def url(number):
@@ -137,7 +137,7 @@ def name(worker):
 def test_a_hanging_name_page_does_not_delay_covers(web, worker):
     for number in range(5):
         missav(number)
-        web.gates[f"https://missav.ai/cn/xyz-{number:03d}"] = threading.Event()
+        web.gates[f"https://missav.ws/cn/xyz-{number:03d}"] = threading.Event()
     worker.start()
     assert web.entered.wait(10)
     wait_until(ready)
@@ -413,7 +413,7 @@ def test_stop_during_the_gap_is_quick_and_opens_no_other_page(web, worker, monke
 def test_stuck_threads_share_one_deadline(web, worker):
     jable(1)
     missav(1)
-    web.gates = {url(1): threading.Event(), "https://missav.ai/cn/xyz-001": threading.Event()}
+    web.gates = {url(1): threading.Event(), "https://missav.ws/cn/xyz-001": threading.Event()}
     worker.start()
     wait_until(lambda: len(worker._open_sites) == 2)
     started = time.monotonic()

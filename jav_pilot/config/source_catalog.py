@@ -14,7 +14,7 @@ TORRENT_CATALOG = {
 }
 WEB_CATALOG = {
     "jable": ("JableTV", "https://fs1.app"),
-    "missav": ("MissAV", "https://missav.ai"),
+    "missav": ("MissAV", "https://missav.ws"),
     "av123": ("123AV", "https://123av.com"),
 }
 SUBTITLE_CATALOG = {

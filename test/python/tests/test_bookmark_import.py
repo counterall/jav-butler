@@ -37,9 +37,9 @@ def link(url, title="", added_at=None):
 @pytest.mark.parametrize(("url", "title", "kind", "target", "code"), [
     ("https://jable.tv/videos/abc-123/", "", "work", "https://fs1.app/videos/abc-123/", "ABC-123"),
     ("https://www.fs1.app/videos/ABC-123?lang=en#t", "", "work", "https://fs1.app/videos/abc-123/", "ABC-123"),
-    ("https://missav.ai/abc-123", "", "work", "https://missav.ai/cn/abc-123", "ABC-123"),
-    ("https://missav.ws/dm12/en/abc-123-uncensored-leak", "", "work", "https://missav.ai/cn/abc-123-uncensored-leak", "ABC-123"),
-    ("http://missav.live/ja/fc2-ppv-1234567", "", "work", "https://missav.ai/cn/fc2-ppv-1234567", "FC2-PPV-1234567"),
+    ("https://missav.ai/abc-123", "", "work", "https://missav.ws/cn/abc-123", "ABC-123"),
+    ("https://missav.ws/dm12/en/abc-123-uncensored-leak", "", "work", "https://missav.ws/cn/abc-123-uncensored-leak", "ABC-123"),
+    ("http://missav.live/ja/fc2-ppv-1234567", "", "work", "https://missav.ws/cn/fc2-ppv-1234567", "FC2-PPV-1234567"),
     ("https://123av.com/en/v/abc-123", "", "work", "https://123av.com/cn/v/abc-123", "ABC-123"),
     ("https://123av.com/en/dm3/v/abc-123", "", "work", "https://123av.com/cn/v/abc-123", "ABC-123"),
     ("https://www.javbus.com/ABC-123", "", "detail", "/works/code%3AABC-123?code=ABC-123", "ABC-123"),
