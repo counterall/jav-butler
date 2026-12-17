@@ -230,3 +230,34 @@ def test_actress_filter_by_keyboard_survives_going_back(browser_name):
         expect(page.get_by_role("combobox", name="Actress")).to_be_focused()
         expect(page.get_by_role("region", name="鈴木桃")).to_be_visible()
         browser.close()
+
+
+@pytest.mark.parametrize("browser_name", BROWSERS)
+def test_favorites_sort_by_date_added_on_phones_and_in_rtl(browser_name):
+    with sync_playwright() as playwright:
+        browser = getattr(playwright, browser_name).launch()
+        for locale, width, newest, oldest in (("en", 390, "Newest first", "Oldest first"), ("ar", 390, "الأحدث أولاً", "الأقدم أولاً"),
+                                              ("en", 1280, "Newest first", "Oldest first")):
+            context = browser.new_context(viewport={"width": width, "height": 900})
+            context.add_init_script(f"localStorage.setItem('jav-pilot-locale', '{locale}')")
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            mock_bookmarks(page, 200)
+            page.goto(os.environ["JAV_PILOT_E2E_BASE_URL"] + "/favorites")
+            titles = page.locator("article.watch-entry h3")
+            expect(titles.first).to_have_text("Made-up title number 0", timeout=15000)
+            sort = page.locator(".favorite-view select").last
+            expect(sort.locator("option:checked")).to_have_text(newest)
+            sort.select_option(label=oldest)
+            expect(titles.first).to_have_text("Made-up title number 199")
+            assert titles.count() == 60
+            assert page.evaluate("""[...document.querySelectorAll('.favorite-view > *')]
+                .filter(node => node.scrollWidth > node.clientWidth + 2).map(node => node.className)""") == []
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.screenshot(path=SHOTS / f"{browser_name}-favorites-oldest-{locale}-{width}.png")
+            page.reload()
+            expect(titles.first).to_have_text("Made-up title number 199", timeout=15000)
+            assert not errors, errors
+            context.close()
+        browser.close()

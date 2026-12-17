@@ -242,3 +242,77 @@
   align-items: center;
   gap: 6px 8px;
 }
+
+.rankings-layout {
+  width: auto;
+}
+
+.rankings-layout button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rankings-layout svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* The same rows as cards: cover on top with the rank on it, then text and actions. */
+.rankings-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: 14px;
+  border: 0;
+  background: none;
+}
+
+.rankings-grid .ranking-row,
+.rankings-grid .ranking-person {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  align-items: start;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  padding: 10px;
+}
+
+.rankings-grid .ranking-row:last-child {
+  border-bottom: 1px solid var(--border);
+}
+
+.rankings-grid .ranking-rank {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 16px;
+  inset-inline-start: 16px;
+  min-width: 30px;
+  border-radius: var(--radius-control);
+  background: rgb(0 0 0 / 72%);
+  color: #fff;
+  padding: 1px 7px;
+  font-size: 15px;
+  pointer-events: none;
+}
+
+.rankings-grid .ranking-cover,
+.rankings-grid .ranking-avatar {
+  width: 100%;
+}
+
+.rankings-grid .ranking-avatar {
+  aspect-ratio: 4 / 3;
+}
+
+.rankings-grid .ranking-actions {
+  grid-column: 1;
+  justify-content: flex-start;
+}
+
+@media (max-width: 480px) {
+  .rankings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

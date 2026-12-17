@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ToastProvider } from '../../frontend/src/components/ToastProvider'
-import { actressCounts, countOutdated, firstEntries, groupFavorites, loadFavoritesView, snapshotNames } from '../../frontend/src/lib/favoriteGroups'
+import { actressCounts, countOutdated, firstEntries, groupFavorites, loadFavoritesView, snapshotNames, sortByAdded } from '../../frontend/src/lib/favoriteGroups'
 import { FavoritesPage } from '../../frontend/src/pages/FavoritesPage'
 import type { Bookmark } from '../../frontend/src/lib/watching'
 
@@ -25,7 +25,8 @@ describe('grouping', () => {
     const sections = groupFavorites([...items, bookmark('two', ['X', 'Y'])], snapshotNames([...items, bookmark('two', ['X', 'Y'])]))
     expect(sections.map(section => section.kind)).toEqual(['single'])
     expect(sections[0].items).toHaveLength(301)
-    expect(sections[0].items[0].id).toBe('299')
+    // In the order given, which is the date order; no longer by name.
+    expect(sections[0].items.map(item => item.id).slice(0, 2)).toEqual(['0', '1'])
   })
 
   it('keeps names that are still being looked up apart from unknown ones, also for new favorites', () => {
@@ -88,7 +89,12 @@ it('switches to grid and groups, and remembers both', async () => {
 
 it.each(['{broken', '7', '{"layout":"x","grouped":"yes"}'])('ignores an unusable saved view %s', value => {
   localStorage.setItem('jav-pilot-favorites-view', value)
-  expect(loadFavoritesView()).toEqual({ layout: 'list', grouped: false })
+  expect(loadFavoritesView()).toEqual({ layout: 'list', grouped: false, sort: 'newest' })
+})
+
+it.each([['oldest', 'oldest'], ['newest', 'newest'], ['sideways', 'newest'], [7, 'newest']])('reads the saved sort %s as %s', (saved, expected) => {
+  localStorage.setItem('jav-pilot-favorites-view', JSON.stringify({ layout: 'grid', grouped: true, sort: saved }))
+  expect(loadFavoritesView()).toEqual({ layout: 'grid', grouped: true, sort: expected })
 })
 
 it('shows one actress as a plain list and moves the focus along', async () => {
@@ -208,4 +214,77 @@ it('combines the type tabs, the text filter and the groups, and retries unknown 
   expect(sections()).toEqual(['Unknown actress'])
   press('Look up again')
   await waitFor(() => expect(calls).toContainEqual({ action: 'retry_actresses' }))
+})
+
+describe('sorting by date added', () => {
+  const dated = [bookmark('a', ['A'], { created_at: 30 }), bookmark('b', ['A'], { created_at: 10 }), bookmark('c', ['B'], { created_at: 20 }),
+    bookmark('d', ['C'], { created_at: 5 }), bookmark('e', [], { created_at: 40 })]
+  const ids = (list: Bookmark[]) => list.map(item => item.id).join()
+
+  it('orders both ways, and favorites added together keep the server order mirrored', () => {
+    expect(ids(sortByAdded(dated, 'newest'))).toBe('e,a,c,b,d')
+    expect(ids(sortByAdded(dated, 'oldest'))).toBe('d,b,c,a,e')
+    const together = [bookmark('x'), bookmark('y'), bookmark('z')]
+    expect(ids(sortByAdded(together, 'newest'))).toBe('x,y,z')
+    expect(ids(sortByAdded(together, 'oldest'))).toBe('z,y,x')
+  })
+
+  it('orders inside every group, also the shared one, and keeps the order of the groups', () => {
+    expect(group(sortByAdded(dated, 'oldest'))).toEqual([['A', 'b,a'], ['single', 'd,c'], ['unknown', 'e']])
+    expect(group(sortByAdded(dated, 'newest'))).toEqual([['A', 'a,b'], ['single', 'c,d'], ['unknown', 'e']])
+  })
+
+  it('sorts the page, also with an actress or a text filter, and remembers the choice', async () => {
+    items = sortByAdded(dated, 'newest')
+    open()
+    await screen.findByRole('heading', { name: 'Title a' })
+    expect(titles()).toEqual(['Title e', 'Title a', 'Title c', 'Title b', 'Title d'])
+    const sort = screen.getByRole('combobox', { name: 'Sort' }) as HTMLSelectElement
+    expect(sort.value).toBe('newest')
+    fireEvent.change(sort, { target: { value: 'oldest' } })
+    expect(titles()).toEqual(['Title d', 'Title b', 'Title c', 'Title a', 'Title e'])
+    expect(JSON.parse(localStorage.getItem('jav-pilot-favorites-view') ?? '{}').sort).toBe('oldest')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Actress' }), { target: { value: 'A' } })
+    expect(titles()).toEqual(['Title b', 'Title a'])
+    fireEvent.change(screen.getByPlaceholderText('Filter favorites'), { target: { value: 'title' } })
+    expect(titles()).toEqual(['Title b', 'Title a'])
+  })
+
+  it('starts the selection over when the order changes', async () => {
+    items = sortByAdded(dated, 'newest')
+    open()
+    await screen.findByRole('heading', { name: 'Title a' })
+    press('Manage selection')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Title a' }))
+    expect(screen.getByText('1 selected')).toBeTruthy()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sort' }), { target: { value: 'oldest' } })
+    expect(screen.queryByText('1 selected')).toBeNull()
+  })
+
+  it('shows the first page of the chosen order', async () => {
+    items = Array.from({ length: 70 }, (_, index) => bookmark(String(index), [], { created_at: 1000 - index }))
+    open()
+    await screen.findByRole('heading', { name: 'Title 0' })
+    expect(titles()).toHaveLength(60)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sort' }), { target: { value: 'oldest' } })
+    expect(titles()[0]).toBe('Title 69')
+    expect(titles()).toHaveLength(60)
+  })
+})
+
+it('keeps the groups as they are when only the order changes', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  localStorage.setItem('jav-pilot-favorites-view', '{"layout":"list","grouped":true}')
+  items = [bookmark('1', ['A'], { created_at: 2 }), bookmark('2', ['A'], { created_at: 1 }), bookmark('3', [], { cast_state: 'pending', created_at: 3 })]
+  open()
+  await screen.findByRole('region', { name: 'A' })
+  changes = [bookmark('3', ['A'], { created_at: 3 })]
+  await vi.advanceTimersByTimeAsync(16_000)
+  await screen.findByText('New results for 1 favorites')
+  fireEvent.change(screen.getByRole('combobox', { name: 'Sort' }), { target: { value: 'oldest' } })
+  // Still waiting to be asked, and the held-back favorite has not moved into A.
+  expect(screen.getByText('New results for 1 favorites')).toBeTruthy()
+  expect(within(screen.getByRole('region', { name: 'A' })).getAllByRole('heading', { level: 3 }).map(node => node.textContent)).toEqual(['Title 2', 'Title 1'])
+  press('Update groups')
+  expect(within(screen.getByRole('region', { name: 'A' })).getAllByRole('heading', { level: 3 }).map(node => node.textContent)).toEqual(['Title 2', 'Title 1', 'Title 3'])
 })

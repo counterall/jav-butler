@@ -12,14 +12,12 @@ from urllib.parse import quote, unquote, urlsplit
 
 from ..config.source_catalog import METADATA_PROFILES
 from ..core.catalog_code import canonical_catalog_code, normalize_catalog_code, parse_code_pattern
-from .catalog import PROVIDERS, detail_url, identity
+from .catalog import PROVIDERS, VIDEO_HOST_ALIASES, detail_url, identity
 
 # Public addresses under which the sites are, or were, reachable. The address
 # configured in the site settings is always accepted as well.
 HOST_ALIASES = {
-    "jable": ("jable.tv", "fs1.app"),
-    "missav": ("missav.ai", "missav.ws", "missav.live", "missav.com", "missav123.com"),
-    "av123": ("123av.com", "123av.ws"),
+    **VIDEO_HOST_ALIASES,
     "javbus": ("javbus.com",),
     "javdb": ("javdb.com",),
     "fc2": ("adult.contents.fc2.com", "ppvdatabank.com"),

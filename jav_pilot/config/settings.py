@@ -203,7 +203,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
             "name": "MissAV",
             "capabilities": list(MISSAV_CAPABILITIES),
             "enabled": True,
-            "base_url": "https://missav.ai",
+            "base_url": "https://missav.ws",
             "parser_profile": "missav",
         },
     ],
@@ -531,7 +531,16 @@ def _settings_migrations() -> tuple[JSONMigration, ...]:
         JSONMigration(11, _add_catalog_sources),
         JSONMigration(12, _add_workflow_defaults),
         JSONMigration(13, _add_catalog_sources),
+        JSONMigration(14, _move_missav_to_ws),
     )
+
+
+def _move_missav_to_ws(payload: dict[str, Any]) -> dict[str, Any]:
+    """missav.ai was only ever the default; an address someone chose is kept."""
+    for site in payload.get("sites") or ():
+        if isinstance(site, dict) and site.get("id") == "missav" and str(site.get("base_url") or "").rstrip("/") == "https://missav.ai":
+            site["base_url"] = "https://missav.ws"
+    return payload
 
 
 def _add_workflow_defaults(payload: dict[str, Any]) -> dict[str, Any]:

@@ -202,6 +202,12 @@ def save_bookmark(payload: dict) -> dict:
     bookmark_id = _bookmark_id(kind, source, url)
     with connection(write=True) as db:
         now = time.time()
+        if kind != "detail" and db.execute("SELECT 1 FROM bookmarks WHERE id=?", (bookmark_id,)).fetchone() is None:
+            # The same work saved under another address of the site, before the site moved; the oldest wins.
+            key = bookmark_key(kind, source, url, code)
+            bookmark_id = next((row["id"] for row in db.execute(
+                "SELECT id, url, code FROM bookmarks WHERE kind=? AND source=? ORDER BY created_at, id", (kind, source))
+                if bookmark_key(kind, source, row["url"], row["code"]) == key), bookmark_id)
         previous = db.execute("SELECT cover FROM bookmarks WHERE id=?", (bookmark_id,)).fetchone()
         if previous is None and db.execute("SELECT COUNT(*) FROM bookmarks").fetchone()[0] >= MAX_BOOKMARKS:
             raise ValueError("收藏已达 5000 条，请先整理收藏")

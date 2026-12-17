@@ -21,6 +21,13 @@ from ..web_download.providers import (
 PROVIDERS = BUILTIN_WEB_DOWNLOAD_SITE_IDS
 _RECOMMENDATION_VISITOR = str(uuid.uuid4())
 _CODE = re.compile(r"(?<![a-z0-9])(?:fc2[-_ ]*(?:ppv[-_ ]*)?\d{2,9}|[a-z]{2,12}[-_]\d{2,8})(?![a-z0-9])", re.I)
+# Other public addresses of the video sites. A work address on one of them is
+# read as the same work on the configured address, which alone is requested.
+VIDEO_HOST_ALIASES = {
+    "jable": ("jable.tv", "fs1.app"),
+    "missav": ("missav.ws", "missav.ai", "missav.live", "missav.com", "missav123.com"),
+    "av123": ("123av.com", "123av.ws"),
+}
 _EDITION_SUFFIX = re.compile(r"(?:-(?:chinese-subtitle|english-subtitle|uncensored(?:-leak(?:ed)?)?|leak))+$", re.I)
 
 
@@ -41,10 +48,26 @@ def enabled_site(source: object) -> dict:
     return site
 
 
+def _on_origin(source: str, origin: str, raw: str) -> str:
+    """The same address on the configured origin when it names another address of that site."""
+    parsed = urlsplit(raw)
+    try:
+        port = parsed.port
+    except ValueError:
+        return raw
+    host = (parsed.hostname or "").lower().removeprefix("www.")
+    configured = urlsplit(origin)
+    if (parsed.scheme != "https" or port not in {None, 443} or parsed.username or parsed.password
+            or parsed.netloc == configured.netloc or host not in VIDEO_HOST_ALIASES.get(source, ())):
+        return raw
+    return parsed._replace(netloc=configured.netloc).geturl()
+
+
 def detail_url(source: str, origin: str, value: object) -> str:
     raw = str(value or "")
     if len(raw) > 2048 or any(c in raw for c in "\r\n\0\\"):
         raise ValueError("站点作品地址无效")
+    raw = _on_origin(source, origin, raw)
     parsed = urlsplit(raw)
     patterns = {
         "jable": r"/videos/[a-z0-9][a-z0-9._-]{1,150}/?",

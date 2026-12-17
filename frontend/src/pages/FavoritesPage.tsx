@@ -8,7 +8,7 @@ import { BookmarkImportDialog } from '../components/BookmarkImportDialog'
 import { useToast } from '../components/ToastProvider'
 import { Button, EmptyState, IconButton, InlineNotice, PageHeader, SkeletonRows, StatusBadge } from '../components/ui'
 import { bookmarkCoverUrl, bookmarkLabels, editionLabel, mergeLookups, watching, watchHref, type Bookmark, type BookmarkKind, type BookmarkList, type CoverState } from '../lib/watching'
-import { actressCounts, countOutdated, firstEntries, groupFavorites, loadFavoritesView, saveFavoritesView, snapshotNames, type FavoriteSection, type FavoritesView, type KnownNames } from '../lib/favoriteGroups'
+import { actressCounts, countOutdated, firstEntries, groupFavorites, loadFavoritesView, saveFavoritesView, snapshotNames, sortByAdded, type FavoriteSection, type FavoriteSort, type FavoritesView, type KnownNames } from '../lib/favoriteGroups'
 import { t } from '../lib/i18n'
 import { StableImage } from './WorkUi'
 import { requestJson } from '../lib/api'
@@ -44,7 +44,9 @@ export function FavoritesPage() {
   const actressSelect = useRef<HTMLSelectElement>(null)
   // The favorites of one actress are a plain list: groups would only repeat her name.
   const grouped = view.grouped && !actress
-  const scope = JSON.stringify([kind, query, Boolean(imported), actress, grouped])
+  const groupScope = JSON.stringify([kind, query, Boolean(imported), actress, grouped])
+  // A new order starts over too, so a selection never includes favorites that moved out of sight.
+  const scope = JSON.stringify([groupScope, view.sort])
   const selection = useSelection(scope)
   useEffect(() => setShown(PAGE_SIZE), [scope, imported])
   useEffect(() => {
@@ -85,13 +87,14 @@ export function FavoritesPage() {
   const bulk = useMutation({ mutationFn: (ids: string[]) => requestJson('/api/bookmarks/action', { method: 'POST', body: JSON.stringify({ action: 'remove', ids }) }), onSuccess: () => { selection.finish(); void client.invalidateQueries({ queryKey: ['bookmarks'] }) }, onError: (error: Error) => toast.push(error.message, 'error') })
   const filtered = useMemo(() => {
     const text = query.toLowerCase()
-    return items.filter(item => (!imported || imported.has(item.id)) && (!kind || item.kind === kind) && (!actress || item.actresses.includes(actress))
-      && `${item.title} ${item.code} ${item.source} ${item.editions.join(' ')} ${item.actresses.join(' ')}`.toLowerCase().includes(text))
-  }, [items, imported, kind, actress, query])
+    return sortByAdded(items.filter(item => (!imported || imported.has(item.id)) && (!kind || item.kind === kind) && (!actress || item.actresses.includes(actress))
+      && `${item.title} ${item.code} ${item.source} ${item.editions.join(' ')} ${item.actresses.join(' ')}`.toLowerCase().includes(text)), view.sort)
+  }, [items, imported, kind, actress, query, view.sort])
   const actresses = useMemo(() => actressCounts(items), [items])
   // Names keep arriving for a while. The groups stay as they were until asked, so nothing moves under the pointer.
   const [groups, setGroups] = useState<{ scope: string; names: KnownNames } | null>(null)
-  if (grouped && bookmarks.data && groups?.scope !== scope) setGroups({ scope, names: snapshotNames(items) })
+  // Another order keeps the groups as they are.
+  if (grouped && bookmarks.data && groups?.scope !== groupScope) setGroups({ scope: groupScope, names: snapshotNames(items) })
   if (!grouped && groups) setGroups(null)
   const outdated = grouped && groups ? countOutdated(filtered, groups.names) : 0
   const retryNames = useMutation({
@@ -131,6 +134,10 @@ export function FavoritesPage() {
         {actress && !actresses.some(([name]) => name === actress) ? <option value={actress}>{actress}</option> : null}
         {actresses.map(([name, count]) => <option key={name} value={name}>{`${name} (${count})`}</option>)}
       </select> : null}
+      <select aria-label={t('排序')} value={view.sort} onChange={event => changeView({ sort: event.target.value as FavoriteSort })}>
+        <option value="newest">{t('最新收藏在前')}</option>
+        <option value="oldest">{t('最早收藏在前')}</option>
+      </select>
     </div>
     {imported ? <InlineNotice>{t('正在显示刚导入的 {count} 条收藏', { count: filtered.length })} <Button type="button" size="small" variant="ghost" onClick={() => { setImported(null); showActress('') }}><X aria-hidden="true" />{t('显示全部收藏')}</Button></InlineNotice> : null}
     {fetching || missing ? <div className="watch-cover-progress">
@@ -139,7 +146,7 @@ export function FavoritesPage() {
     </div> : null}
     {(view.grouped || actress) && (naming + unnamed > 0 || outdated > 0) ? <div className="watch-cover-progress">
       {naming + unnamed > 0 ? <span>{t('正在后台查找女优，剩余 {count} 部', { count: naming + unnamed })}</span> : null}
-      {outdated > 0 ? <><span>{t('{count} 部收藏有了新结果', { count: outdated })}</span><Button type="button" size="small" disabled={selection.managing} onClick={() => setGroups({ scope, names: snapshotNames(items) })}><RefreshCw aria-hidden="true" />{t('更新分组')}</Button></> : null}
+      {outdated > 0 ? <><span>{t('{count} 部收藏有了新结果', { count: outdated })}</span><Button type="button" size="small" disabled={selection.managing} onClick={() => setGroups({ scope: groupScope, names: snapshotNames(items) })}><RefreshCw aria-hidden="true" />{t('更新分组')}</Button></> : null}
     </div> : null}
     {actress ? <header className="favorite-heading"><h2><bdi lang="ja">{actress}</bdi></h2><span className="watch-help">{t('{count} 部', { count: filtered.length })}</span>
       <button ref={clearButton} type="button" className="button button-ghost button-small" onClick={() => showActress('', 'select')}><X aria-hidden="true" />{t('显示全部女优')}</button></header> : null}

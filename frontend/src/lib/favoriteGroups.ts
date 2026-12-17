@@ -4,7 +4,8 @@ import type { Bookmark } from './watching'
 export type KnownNames = ReadonlyMap<string, readonly string[] | null>
 export type SectionKind = 'actress' | 'single' | 'pending' | 'unknown'
 export interface FavoriteSection { key: string; kind: SectionKind; name: string; items: Bookmark[] }
-export interface FavoritesView { layout: 'list' | 'grid'; grouped: boolean }
+export type FavoriteSort = 'newest' | 'oldest'
+export interface FavoritesView { layout: 'list' | 'grid'; grouped: boolean; sort: FavoriteSort }
 
 const STORAGE_KEY = 'jav-pilot-favorites-view'
 const collator = new Intl.Collator('ja')
@@ -38,6 +39,17 @@ export function actressCounts(items: Bookmark[]): [name: string, count: number][
 }
 
 /**
+ * By date added. Favorites added at the same moment, as an import without dates,
+ * keep the server's order, and the other direction is its exact reverse.
+ */
+export function sortByAdded(items: Bookmark[], sort: FavoriteSort): Bookmark[] {
+  return sort === 'oldest'
+    ? [...items].reverse().sort((a, b) => a.created_at - b.created_at)
+    : [...items].sort((a, b) => b.created_at - a.created_at)
+}
+
+/**
+ * Sections keep the order of ``items``.
  * An actress with several favorites gets a section of her own. The others share
  * one, because a page of headings with one title each would be mostly empty.
  */
@@ -50,7 +62,6 @@ export function groupFavorites(items: Bookmark[], names: KnownNames): FavoriteSe
     if (known(item).some(name => own.has(name))) continue
     rest[known(item).length ? 'single' : names.get(item.id) ? 'unknown' : 'pending'].push(item)
   }
-  rest.single.sort((a, b) => collator.compare(known(a)[0], known(b)[0]))
   return [
     ...groups.sort(([a, first], [b, second]) => second.length - first.length || collator.compare(a, b))
       .map(([name, group]): FavoriteSection => ({ key: `actress:${name}`, kind: 'actress', name, items: group })),
@@ -73,8 +84,8 @@ export function firstEntries(sections: FavoriteSection[], count: number): { sect
 export function loadFavoritesView(): FavoritesView {
   try {
     const value = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<FavoritesView> | null
-    return { layout: value?.layout === 'grid' ? 'grid' : 'list', grouped: value?.grouped === true }
-  } catch { return { layout: 'list', grouped: false } }
+    return { layout: value?.layout === 'grid' ? 'grid' : 'list', grouped: value?.grouped === true, sort: value?.sort === 'oldest' ? 'oldest' : 'newest' }
+  } catch { return { layout: 'list', grouped: false, sort: 'newest' } }
 }
 
 export function saveFavoritesView(view: FavoritesView): void {

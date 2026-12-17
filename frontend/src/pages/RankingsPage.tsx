@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, FileText, Languages, Layers3, RefreshCw, Search, Star, X } from 'lucide-react'
+import { ExternalLink, FileText, Languages, Layers3, LayoutGrid, List, RefreshCw, Search, Star, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -61,7 +61,10 @@ function detailHref(item: RankingItem, enabled: string[]): string | null {
   return `/works/${encodeURIComponent(item.work_id)}?${params.toString()}`
 }
 
+type Layout = 'list' | 'grid'
+
 interface StoredView {
+  layout?: Layout
   board?: string
   groupBoards?: Partial<Record<RankingGroup, string>>
   views?: Record<string, { period?: string; category?: string }>
@@ -96,7 +99,7 @@ function loadStoredView(): StoredView {
       if (isRecord(view)) views[id] = { period: optionalString(view.period), category: optionalString(view.category) }
     }
   }
-  return { board: optionalString(parsed.board), groupBoards, views }
+  return { layout: parsed.layout === 'grid' ? 'grid' : 'list', board: optionalString(parsed.board), groupBoards, views }
 }
 
 function saveStoredView(view: StoredView): void {
@@ -210,6 +213,7 @@ export function RankingsPage() {
   const webConfigured = webService.data?.configured === true && webService.data.enabled !== false
   const items = ranking.data?.items ?? []
   const worksBoard = board?.item_kind === 'work'
+  const layout: Layout = stored.layout === 'grid' ? 'grid' : 'list'
   const translatable = worksBoard ? items.map((item) => item.title) : []
   const titles = useTranslations(translatable, translation.preferences.enabled && worksBoard)
   const aiTitles = useAiTranslations(translatable)
@@ -261,6 +265,10 @@ export function RankingsPage() {
       board: next.id,
       groupBoards: { ...current.groupBoards, [next.group]: next.id },
     }))
+  }
+
+  function selectLayout(layout: Layout) {
+    updateStored((current) => ({ ...current, layout }))
   }
 
   function selectGroup(group: RankingGroup) {
@@ -360,6 +368,10 @@ export function RankingsPage() {
             ) : categories.length > 1 ? (
               <OptionGroup label={t('榜单类别')} options={categories} value={category} onChange={(value) => updateView({ category: value })} />
             ) : null}
+            <div className="segmented-control rankings-layout" role="group" aria-label={t('显示方式')}>
+              <button type="button" className={layout === 'list' ? 'active' : ''} aria-pressed={layout === 'list'} onClick={() => selectLayout('list')}><List aria-hidden="true" />{t('列表')}</button>
+              <button type="button" className={layout === 'grid' ? 'active' : ''} aria-pressed={layout === 'grid'} onClick={() => selectLayout('grid')}><LayoutGrid aria-hidden="true" />{t('网格')}</button>
+            </div>
           </div>
           {worksBoard ? (
             <div className="rankings-translation">
@@ -433,7 +445,7 @@ export function RankingsPage() {
       ) : null}
       {boardsQuery.isLoading || ranking.isLoading ? <SkeletonRows count={6} /> : null}
       {board && items.length ? (
-        <ol className="rankings-list" aria-label={worksBoard ? t('榜单作品') : t('榜单人物')}>
+        <ol className={layout === 'grid' ? 'rankings-list rankings-grid' : 'rankings-list'} aria-label={worksBoard ? t('榜单作品') : t('榜单人物')}>
           {items.map((item) => {
             const cover = item.cover && ranking.data ? coverImageUrl(`ranking:${ranking.data.board}`, item.cover) : ''
             const detailUrl = externalHttpUrl(item.detail_url)
