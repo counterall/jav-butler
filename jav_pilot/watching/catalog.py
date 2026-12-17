@@ -13,6 +13,7 @@ from bs4 import BeautifulSoup
 from ..config.settings import BUILTIN_WEB_DOWNLOAD_SITE_IDS, load_settings, site_has_capability
 from ..core.catalog_code import canonical_catalog_code, normalize_catalog_code
 from ..net.challenges import is_challenge
+from ..net.site_fetch import without_browser
 from ..web_download.providers import (
     ProviderManifest, WebDownloadProviderError, _bounded_get, _bounded_page,
     _extract_missav_manifest, _origin, _safe_origin, _session,
@@ -273,8 +274,9 @@ def page_actresses(source: str, soup: BeautifulSoup) -> list[str]:
 
 
 def page_metadata(source: str, url: str) -> dict:
-    """The work page alone, without the recommendation requests of ``describe``."""
-    origin, url, document, soup = _work_page(source, url)
+    """The work page alone, for background lookups: never through the browser."""
+    with without_browser():
+        origin, url, document, soup = _work_page(source, url)
     return {**_page_metadata(source, origin, url, document, soup), "actresses": page_actresses(source, soup)}
 
 

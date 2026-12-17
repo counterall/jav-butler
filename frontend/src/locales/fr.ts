@@ -2404,6 +2404,21 @@ const messages: Record<string, string> = {
   "翻译目标语言无效": "Langue cible de traduction invalide",
   "AI 没有返回部分条目的译文": "L'IA n'a pas renvoyé de traduction pour certains éléments",
   "AI 返回的内容中没有译文": "La réponse de l'IA ne contient aucune traduction",
+  "此作品暂无可用播放线路，可返回结果选择其他版本或站点": "Aucun flux lisible pour ce titre. Revenez en arrière et choisissez une autre édition ou un autre site.",
+  "站点验证尚未完成，请稍后重试": "La vérification du site n'est pas terminée. Réessayez dans un instant.",
+  "视频源拒绝提供播放资源（HTTP 403），请稍后重试或切换站点": "La source vidéo a refusé de fournir le flux (HTTP 403). Réessayez plus tard ou changez de site.",
+  "站点请求频繁，请稍后重试": "Trop de requêtes vers le site. Réessayez dans un instant.",
+  "站点响应超时，请稍后重试": "Le site n'a pas répondu à temps. Réessayez dans un instant.",
+  "另一个站点验证正在进行，请稍后重试": "Une autre vérification de site est en cours. Réessayez dans un moment.",
+  "站点页面暂时无法解析，请稍后重试": "La page du site est illisible pour le moment. Réessayez dans un instant.",
+  "站点或播放线路暂不可用，请重试或切换站点": "Le site ou le flux est indisponible. Réessayez ou changez de site.",
+  "站点请求繁忙，请稍后重试": "Le site est occupé par d'autres requêtes. Réessayez dans un instant.",
+  "站点检索繁忙，请稍后重试": "La recherche sur le site est occupée. Réessayez dans un instant.",
+  "预览请求繁忙": "Les aperçus sont occupés",
+  "收藏存储暂不可用，请稍后重试": "Le stockage des favoris est indisponible. Réessayez dans un instant.",
+  "播放解析繁忙，请稍后重试": "La recherche du flux est occupée. Réessayez dans un instant.",
+  "播放资源暂不可用，请重新解析": "Le flux est indisponible. Relancez la recherche.",
+  "封面尚未保存": "La miniature n'est pas encore enregistrée",
 }
 
 export default messages

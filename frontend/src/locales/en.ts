@@ -2404,6 +2404,21 @@ const messages: Record<string, string> = {
   "翻译目标语言无效": "Invalid translation target language",
   "AI 没有返回部分条目的译文": "The AI returned no translation for some items",
   "AI 返回的内容中没有译文": "The AI response contains no translation",
+  "此作品暂无可用播放线路，可返回结果选择其他版本或站点": "No playable stream for this title. Go back and choose another edition or site.",
+  "站点验证尚未完成，请稍后重试": "Site verification is not finished yet. Try again shortly.",
+  "视频源拒绝提供播放资源（HTTP 403），请稍后重试或切换站点": "The video source refused to serve the stream (HTTP 403). Try again later or switch sites.",
+  "站点请求频繁，请稍后重试": "Too many requests to the site. Try again shortly.",
+  "站点响应超时，请稍后重试": "The site did not respond in time. Try again shortly.",
+  "另一个站点验证正在进行，请稍后重试": "Another site check is running. Try again in a moment.",
+  "站点页面暂时无法解析，请稍后重试": "The site page could not be read right now. Try again shortly.",
+  "站点或播放线路暂不可用，请重试或切换站点": "The site or stream is unavailable. Try again or switch sites.",
+  "站点请求繁忙，请稍后重试": "The site is busy with other requests. Try again shortly.",
+  "站点检索繁忙，请稍后重试": "Site search is busy. Try again shortly.",
+  "预览请求繁忙": "Preview requests are busy",
+  "收藏存储暂不可用，请稍后重试": "Favorites storage is unavailable. Try again shortly.",
+  "播放解析繁忙，请稍后重试": "Stream lookup is busy. Try again shortly.",
+  "播放资源暂不可用，请重新解析": "The stream is unavailable. Look it up again.",
+  "封面尚未保存": "The thumbnail has not been saved yet",
 }
 
 export default messages
